@@ -132,7 +132,7 @@ const tnInspection = {
       blocksCount: 1,
     },
   ],
-  templates: [{ id: 'pages/home', kind: 'json', path: 'templates/pages/home.json' }],
+  templates: [{ id: 'pages/home', kind: 'json', path: 'templates/pages/home.json', sections: ['hero'] }],
   blocksCount: 1,
   snippetsCount: 1,
   assetsCount: 1,
@@ -196,8 +196,8 @@ const inspection: ShopifyThemeInspectionDto = {
     },
   ],
   templates: [
-    { id: 'index', kind: 'json', path: 'templates/index.json' },
-    { id: 'product', kind: 'liquid', path: 'templates/product.liquid' },
+    { id: 'index', kind: 'json', path: 'templates/index.json', sections: ['hero', 'featured'] },
+    { id: 'product', kind: 'json', path: 'templates/product.json', sections: ['hero'] },
   ],
   snippetsCount: 1,
   assetsCount: 2,
@@ -306,7 +306,9 @@ describe('Fundación del editor', () => {
     expect(shopify.inspectShopifyTheme).toHaveBeenCalledWith('p1');
     expect(themeModelIpc.loadThemeModel).toHaveBeenCalledWith('p1');
     expect(screen.getByText('Tema Shopify')).toBeVisible();
-    expect(screen.getByText(/index.json, product.liquid/)).toBeVisible();
+    expect(screen.getByText(/index.json, product.json/)).toBeVisible();
+    expect(screen.getByLabelText('Template / página')).toHaveValue('index');
+    expect(screen.getByText(/2 secciones en index/)).toBeVisible();
     expect(await screen.findByRole('button', { name: 'Guardar sección' })).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: /Productos destacados/ }));

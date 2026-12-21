@@ -28,6 +28,7 @@ pub struct ShopifyTemplateDto {
     pub id: String,
     pub kind: String,
     pub path: String,
+    pub sections: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -250,6 +251,39 @@ fn theme_info_from_settings_schema(
     )
 }
 
+fn template_sections_from_content(content: &str) -> Vec<String> {
+    let Some(value) = json_tolerant::parse_json_tolerant(content) else {
+        return vec![];
+    };
+    let Some(sections) = value.get("sections").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let mut ordered: Vec<String> = Vec::new();
+    if let Some(order) = value.get("order").and_then(Value::as_array) {
+        for item in order {
+            if let Some(id) = item.as_str() {
+                if let Some(section) = sections.get(id) {
+                    if let Some(kind) = section.get("type").and_then(Value::as_str) {
+                        if !kind.trim().is_empty() {
+                            ordered.push(kind.trim().to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if ordered.is_empty() {
+        for section in sections.values() {
+            if let Some(kind) = section.get("type").and_then(Value::as_str) {
+                if !kind.trim().is_empty() {
+                    ordered.push(kind.trim().to_string());
+                }
+            }
+        }
+    }
+    ordered
+}
+
 pub fn inspect_shopify_theme_path(
     project_id: &str,
     theme_path: &Path,
@@ -305,7 +339,7 @@ pub fn inspect_shopify_theme_path(
     let templates: Vec<ShopifyTemplateDto> = files_in_dir(&theme_path.join("templates"))
         .into_iter()
         .filter(|(name, _)| name.ends_with(".json") || name.ends_with(".liquid"))
-        .map(|(name, _)| {
+        .map(|(name, full_path)| {
             let path = Path::new(&name);
             let id = path
                 .file_stem()
@@ -317,10 +351,18 @@ pub fn inspect_shopify_theme_path(
                 .and_then(|s| s.to_str())
                 .unwrap_or("liquid")
                 .to_string();
+            let sections = if kind == "json" {
+                fs::read_to_string(&full_path)
+                    .map(|content| template_sections_from_content(&content))
+                    .unwrap_or_default()
+            } else {
+                vec![]
+            };
             ShopifyTemplateDto {
                 id,
                 kind,
                 path: format!("templates/{name}"),
+                sections,
             }
         })
         .collect();
@@ -401,7 +443,10 @@ mod tests {
             &root.join("sections/broken.liquid"),
             "<div>Broken</div>{% schema %}{not json{% endschema %}",
         );
-        write(&root.join("templates/index.json"), "{}");
+        write(
+            &root.join("templates/index.json"),
+            r#"{\"sections\":{\"hero\":{\"type\":\"hero\"}},\"order\":[\"hero\"]}"#,
+        );
         write(&root.join("templates/product.liquid"), "<div>Product</div>");
         write(&root.join("snippets/card.liquid"), "<div>Card</div>");
         write(&root.join("assets/theme.css"), "body{}");

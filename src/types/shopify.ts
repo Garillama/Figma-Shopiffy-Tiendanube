@@ -11,6 +11,7 @@ export interface ShopifyTemplateDto {
   id: string;
   kind: string;
   path: string;
+  sections: string[];
 }
 
 export interface ShopifyThemeInspectionDto {

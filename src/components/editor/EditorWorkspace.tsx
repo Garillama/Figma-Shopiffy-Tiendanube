@@ -62,7 +62,7 @@ interface InspectionView {
   themeVersion: string | null;
   mode: string | null;
   layouts: string[];
-  templates: { id: string; kind: string }[];
+  templates: { id: string; kind: string; sections?: string[] }[];
   sections: SectionItem[];
   snippetsCount: number;
   assetsCount: number;
@@ -216,6 +216,7 @@ interface PreviewOverrides {
   sectionId?: string | null;
   section?: PreviewSectionDraft;
   tokens?: Record<string, string>;
+  sectionKeys?: string[];
 }
 
 function formatBytes(bytes: number): string {
@@ -239,7 +240,12 @@ function buildModelPreviewHtml(
   const text = values.Texto || '#0f172a';
   const accent = values.Acento || '#f59e0b';
   const radius = values.Radio || '16px';
-  const effectiveSections = model.sections.map((section) => {
+  const baseSections = overrides?.sectionKeys?.length
+    ? overrides.sectionKeys
+        .map((key) => model.sections.find((section) => section.sectionKey === key))
+        .filter((section): section is ThemeSectionDto => Boolean(section))
+    : model.sections;
+  const effectiveSections = baseSections.map((section) => {
     if (overrides?.sectionId === section.id && overrides.section) {
       return {
         ...section,
@@ -344,6 +350,7 @@ function draftFromSection(section: ThemeSectionDto): SectionDraft {
 
 export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspaceProps) {
   const [selectedId, setSelectedId] = useState('hero');
+  const [activeTemplateKey, setActiveTemplateKey] = useState('index');
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [inspection, setInspection] = useState<InspectionView | null>(null);
   const [inspecting, setInspecting] = useState(true);
@@ -460,13 +467,43 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
 
   const modelSections = model ? sectionsFromModel(model) : [];
   const inspectionSections = inspection ? inspection.sections : [];
-  const sections = modelSections.length > 0
+  const allSections = modelSections.length > 0
     ? modelSections
     : inspectionSections.length > 0
       ? inspectionSections
       : SECTIONS;
+  const templateOptions = (inspection?.templates ?? []).filter(
+    (template) => (template.sections?.length ?? 0) > 0
+  );
+  const activeTemplate = templateOptions.find((template) => template.id === activeTemplateKey)
+    ?? templateOptions.find((template) => template.id === 'index')
+    ?? templateOptions[0]
+    ?? null;
+  const templateSections = useMemo(() => {
+    if (!activeTemplate?.sections?.length) return [];
+    const seen = new Set<string>();
+    return activeTemplate.sections
+      .map((key) => allSections.find(
+        (section) => (section.modelSection?.sectionKey ?? section.id) === key
+      ))
+      .filter((section): section is SectionItem => {
+        if (!section || seen.has(section.id)) return false;
+        seen.add(section.id);
+        return true;
+      });
+  }, [activeTemplate, allSections]);
+  const sections = templateSections.length > 0 ? templateSections : allSections;
   const selected = sections.find((section) => section.id === selectedId) ?? sections[0];
   const selectedModel = selected.modelSection;
+
+  useEffect(() => {
+    if (!inspection) return;
+    setActiveTemplateKey((current) => {
+      const options = inspection.templates.filter((template) => (template.sections?.length ?? 0) > 0);
+      if (options.some((template) => template.id === current)) return current;
+      return options.find((template) => template.id === 'index')?.id ?? options[0]?.id ?? '';
+    });
+  }, [inspection]);
 
   useEffect(() => {
     if (selectedModel) {
@@ -495,10 +532,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             }
           : undefined,
         tokens: tokenDrafts,
+        sectionKeys: activeTemplate?.sections,
       });
     }
     return buildPreviewHtml(project, selected.id);
-  }, [project, model, selected.id, selectedModel?.id, sectionDraft, tokenDrafts]);
+  }, [project, model, selected.id, selectedModel?.id, sectionDraft, tokenDrafts, activeTemplate]);
 
   const warnings = inspection?.warnings ?? [];
 
@@ -752,6 +790,27 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             <Layers className="h-4 w-4" />
             Estructura
           </div>
+          {templateOptions.length > 0 && (
+            <label className="mb-3 block text-xs font-medium text-slate-600">
+              Template / página
+              <select
+                aria-label="Template / página"
+                value={activeTemplate?.id ?? ''}
+                onChange={(event) => {
+                  setActiveTemplateKey(event.target.value);
+                  setSelectedId('');
+                  setActionNotice(null);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
+              >
+                {templateOptions.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.id} ({template.sections?.length ?? 0})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {inspecting || modelLoading ? (
             <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
               Leyendo tema {PLATFORM_LABELS[project.platform]}...
@@ -799,7 +858,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </span>
             <span>
               {device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox
-              {model && model.sections.length > 0 ? ` · ${model.sections.length} secciones` : ''}
+              {model && model.sections.length > 0
+                ? activeTemplate
+                  ? ` · ${templateSections.length} secciones en ${activeTemplate.id}`
+                  : ` · ${model.sections.length} secciones`
+                : ''}
             </span>
           </div>
           {inspection && !inspection.valid && (
