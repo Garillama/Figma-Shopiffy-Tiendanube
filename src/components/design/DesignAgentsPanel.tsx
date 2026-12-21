@@ -34,6 +34,7 @@ export function DesignAgentsPanel({
   const [brief, setBrief] = useState('');
   const [coordinator, setCoordinator] = useState('claude');
   const [specialists, setSpecialists] = useState<string[]>([]);
+  const [parallelSpecialists, setParallelSpecialists] = useState(false);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +94,7 @@ export function DesignAgentsPanel({
         brief: brief.trim(),
         coordinator,
         specialists,
+        parallelSpecialists,
       });
       setSelectedRun(result);
       setRuns((current) => [result, ...current.filter((item) => item.id !== result.id)]);
@@ -124,7 +126,7 @@ export function DesignAgentsPanel({
               Orquestación de diseño IA
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Planner → especialistas en paralelo → síntesis. Todos reciben el contexto del proyecto, del lienzo y la guía de diseño.
+              Agentes como procesos locales independientes dentro de Theme Studio (no dentro de Orca). Planner → especialistas → síntesis, con el contexto exclusivo del proyecto y del lienzo.
             </p>
           </div>
           <button
@@ -225,9 +227,17 @@ export function DesignAgentsPanel({
                     className="mt-2 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                   />
                 </label>
+                <label className="flex items-center gap-2 text-xs font-normal text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={parallelSpecialists}
+                    onChange={(event) => setParallelSpecialists(event.target.checked)}
+                  />
+                  Ejecutar especialistas en paralelo (usa más RAM)
+                </label>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    El coordinador planifica y sintetiza; hasta 3 especialistas trabajan en paralelo.
+                    Por defecto los especialistas corren en secuencia para ahorrar memoria; los procesos terminan al responder.
                   </p>
                   <button
                     type="submit"

@@ -128,6 +128,8 @@ pub struct RunDesignOrchestrationInput {
     pub coordinator: String,
     #[serde(default)]
     pub specialists: Vec<String>,
+    #[serde(default)]
+    pub parallel_specialists: bool,
 }
 
 pub trait DesignAgentRunner: Send + Sync {
@@ -236,6 +238,28 @@ fn read_tail(path: &Path) -> String {
         .replace('\r', " ")
 }
 
+/// Variables de entorno de Orca u otros hosts de agentes que no deben filtrarse
+/// a los CLIs hijos: Theme Studio los ejecuta como procesos locales propios.
+pub fn is_external_agent_host_env(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    upper.starts_with("ORCA_")
+        || upper.starts_with("OPENCODE")
+        || upper.starts_with("CLAUDE_CODE_")
+        || upper.starts_with("CODEX_")
+        || upper == "AI_AGENT"
+        || upper == "OPENCODE"
+}
+
+fn isolated_agent_command(binary: &Path) -> Command {
+    let mut command = Command::new(binary);
+    for (key, _) in std::env::vars() {
+        if is_external_agent_host_env(&key) {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+
 pub struct SystemCliRunner;
 
 impl DesignAgentRunner for SystemCliRunner {
@@ -259,7 +283,7 @@ impl DesignAgentRunner for SystemCliRunner {
             AppError::design_agent_failed("No se pudo preparar la salida del agente.")
         })?;
 
-        let mut command = Command::new(&binary);
+        let mut command = isolated_agent_command(&binary);
         command
             .current_dir(&temp_dir)
             .stdin(Stdio::null())
@@ -711,8 +735,46 @@ pub fn run_design_orchestration_with_runner(
         }
     };
 
-    let specialist_outputs: Vec<DesignAgentStageDto> = thread::scope(|scope| {
-        let handles: Vec<_> = specialists
+    let specialist_outputs: Vec<DesignAgentStageDto> = if input.parallel_specialists {
+        thread::scope(|scope| {
+            let handles: Vec<_> = specialists
+                .iter()
+                .enumerate()
+                .map(|(index, agent)| {
+                    let (role, instructions) = SPECIALIST_ROLES[index % SPECIALIST_ROLES.len()];
+                    let prompt = build_prompt(
+                        &format!("{DESIGN_GUIDE}\n\nROL ESPECIALISTA: {role}\n{instructions}"),
+                        &context,
+                        brief,
+                        Some(&format!("## PLAN DEL COORDINADOR\n{plan}")),
+                    );
+                    let agent = agent.clone();
+                    scope.spawn(move || {
+                        let role_label = role.to_string();
+                        match runner.run(&agent, &prompt) {
+                            Ok(output) => DesignAgentStageDto {
+                                role: role_label,
+                                agent,
+                                output: Some(output),
+                                error: None,
+                            },
+                            Err(error) => DesignAgentStageDto {
+                                role: role_label,
+                                agent,
+                                output: None,
+                                error: Some(error.to_string()),
+                            },
+                        }
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .filter_map(|handle| handle.join().ok())
+                .collect()
+        })
+    } else {
+        specialists
             .iter()
             .enumerate()
             .map(|(index, agent)| {
@@ -723,31 +785,25 @@ pub fn run_design_orchestration_with_runner(
                     brief,
                     Some(&format!("## PLAN DEL COORDINADOR\n{plan}")),
                 );
+                let role_label = role.to_string();
                 let agent = agent.clone();
-                scope.spawn(move || {
-                    let role_label = role.to_string();
-                    match runner.run(&agent, &prompt) {
-                        Ok(output) => DesignAgentStageDto {
-                            role: role_label,
-                            agent,
-                            output: Some(output),
-                            error: None,
-                        },
-                        Err(error) => DesignAgentStageDto {
-                            role: role_label,
-                            agent,
-                            output: None,
-                            error: Some(error.to_string()),
-                        },
-                    }
-                })
+                match runner.run(&agent, &prompt) {
+                    Ok(output) => DesignAgentStageDto {
+                        role: role_label,
+                        agent,
+                        output: Some(output),
+                        error: None,
+                    },
+                    Err(error) => DesignAgentStageDto {
+                        role: role_label,
+                        agent,
+                        output: None,
+                        error: Some(error.to_string()),
+                    },
+                }
             })
-            .collect();
-        handles
-            .into_iter()
-            .filter_map(|handle| handle.join().ok())
             .collect()
-    });
+    };
     stages.extend(specialist_outputs.iter().cloned());
 
     let mut synthesis_input = format!("## PLAN DEL COORDINADOR\n{plan}\n");
@@ -909,6 +965,7 @@ Propuesta final de prueba.
                 brief: "Rediseñar la home con enfoque premium".into(),
                 coordinator: "claude".into(),
                 specialists: vec!["codex".into(), "opencode".into(), "antigravity".into()],
+                parallel_specialists: true,
             },
         )
         .unwrap();
@@ -968,6 +1025,7 @@ Propuesta final de prueba.
                 brief: "Diseño A".into(),
                 coordinator: "claude".into(),
                 specialists: vec![],
+                parallel_specialists: false,
             },
         )
         .unwrap();
@@ -979,6 +1037,7 @@ Propuesta final de prueba.
                 brief: "Diseño B".into(),
                 coordinator: "claude".into(),
                 specialists: vec![],
+                parallel_specialists: false,
             },
         )
         .unwrap();
@@ -991,6 +1050,19 @@ Propuesta final de prueba.
         assert!(chunks[2].contains("#00a1ff"));
         assert!(chunks[2].contains("Roboto"));
         assert!(!chunks[2].contains("#c8102e"));
+    }
+
+    #[test]
+    fn filters_external_orca_and_opencode_env_vars() {
+        assert!(is_external_agent_host_env("ORCA_TERMINAL_HANDLE"));
+        assert!(is_external_agent_host_env("ORCA_AGENT_HOOK_TOKEN"));
+        assert!(is_external_agent_host_env("OPENCODE_CONFIG_CONTENT"));
+        assert!(is_external_agent_host_env("OPENCODE_SESSION_ID"));
+        assert!(is_external_agent_host_env("AI_AGENT"));
+        assert!(is_external_agent_host_env("CLAUDE_CODE_PLUGIN_DIRS"));
+        assert!(!is_external_agent_host_env("PATH"));
+        assert!(!is_external_agent_host_env("HOME"));
+        assert!(!is_external_agent_host_env("THEME_STUDIO_CLAUDE_CLI"));
     }
 
     #[test]
@@ -1008,6 +1080,7 @@ Propuesta final de prueba.
                     brief: " ".into(),
                     coordinator: "claude".into(),
                     specialists: vec![],
+                    parallel_specialists: false,
                 }
             ),
             Err(AppError::Validation(_))
@@ -1021,6 +1094,7 @@ Propuesta final de prueba.
                     brief: "Algo".into(),
                     coordinator: "otro".into(),
                     specialists: vec![],
+                    parallel_specialists: false,
                 }
             ),
             Err(AppError::Validation(_))

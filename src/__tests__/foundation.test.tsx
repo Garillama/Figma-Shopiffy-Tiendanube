@@ -699,6 +699,7 @@ describe('Fundación del editor', () => {
       brief: 'Rediseñar home premium',
       coordinator: 'claude',
       specialists: ['codex', 'opencode', 'antigravity'],
+      parallelSpecialists: false,
     }));
     expect(await screen.findByText('Propuesta final')).toBeVisible();
     expect(screen.getByText(/# Propuesta final de agentes/)).toBeVisible();

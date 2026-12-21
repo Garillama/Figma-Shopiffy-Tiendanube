@@ -35,4 +35,5 @@ export interface RunDesignOrchestrationInput {
   brief: string;
   coordinator: string;
   specialists: string[];
+  parallelSpecialists?: boolean;
 }

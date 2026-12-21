@@ -7,3 +7,4 @@
 - [X] T005 (Codex) Build `DesignAgentsPanel` and integrate **Agentes IA** button + apply-to-canvas in `DesignCanvasWorkspace`.
 - [X] T006 (Codex) Add Vitest flow test for orchestration and applying generated design document.
 - [X] T007 (Planner) Run full gates, update constitution roadmap, commit and push.
+- [X] T008 (Claude) Aislar agentes de Orca limpiando entorno y ejecutar especialistas en secuencia por defecto; toggle de paralelismo.
