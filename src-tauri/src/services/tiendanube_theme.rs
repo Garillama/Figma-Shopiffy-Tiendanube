@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::db::projects_repo::{self, Platform, ProjectDto};
 use crate::db::AppDatabase;
 use crate::error::AppError;
+use crate::services::json_tolerant;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -137,8 +138,8 @@ fn parse_section(
             blocks_count: 0,
         };
     };
-    match serde_json::from_str::<Value>(schema_text) {
-        Ok(schema) => TiendanubeSectionDto {
+    match json_tolerant::parse_json_tolerant(schema_text) {
+        Some(schema) => TiendanubeSectionDto {
             id: id.to_string(),
             name: schema
                 .get("name")
@@ -158,7 +159,7 @@ fn parse_section(
                 .and_then(Value::as_array)
                 .map_or(0, Vec::len),
         },
-        Err(_) => {
+        None => {
             warnings.push(format!(
                 "El schema de la sección \"{path_label}\" no es JSON válido."
             ));
@@ -186,7 +187,7 @@ fn locate_layout(root: &Path) -> Option<String> {
 
 fn theme_name(root: &Path) -> Option<String> {
     let raw = fs::read_to_string(root.join("config/settings_schema.json")).ok()?;
-    let parsed: Value = serde_json::from_str(&raw).ok()?;
+    let parsed: Value = json_tolerant::parse_json_tolerant(&raw)?;
     let pick = |v: &Value| {
         v.get("theme_name")
             .and_then(Value::as_str)

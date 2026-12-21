@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::db::projects_repo::{self, Platform, ProjectDto};
 use crate::db::AppDatabase;
 use crate::error::AppError;
+use crate::services::json_tolerant;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +91,7 @@ fn parse_section(
     id: &str,
     path_label: &str,
     content: Option<&str>,
+    translations: &[Value],
     warnings: &mut Vec<String>,
 ) -> ShopifySectionDto {
     let Some(content) = content else {
@@ -119,16 +121,16 @@ fn parse_section(
             };
         }
     };
-    match serde_json::from_str::<Value>(schema_text) {
-        Ok(schema) => ShopifySectionDto {
+    match json_tolerant::parse_json_tolerant(schema_text) {
+        Some(schema) => ShopifySectionDto {
             id: id.to_string(),
             name: schema
                 .get("name")
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .unwrap_or(id)
-                .to_string(),
+                .map(|raw| resolve_translation(raw, translations).unwrap_or_else(|| id.to_string()))
+                .unwrap_or_else(|| id.to_string()),
             path: path_label.to_string(),
             schema_valid: true,
             settings_count: schema
@@ -140,7 +142,7 @@ fn parse_section(
                 .and_then(Value::as_array)
                 .map_or(0, Vec::len),
         },
-        Err(_) => {
+        None => {
             warnings.push(format!(
                 "El schema de la sección \"{path_label}\" no es JSON válido."
             ));
@@ -156,6 +158,61 @@ fn parse_section(
     }
 }
 
+fn load_schema_translations(root: &Path) -> Vec<Value> {
+    let dir = root.join("locales");
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return vec![];
+    };
+    let mut files: Vec<(String, PathBuf)> = entries
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let path = entry.path();
+            let name = path.file_name()?.to_str()?.to_string();
+            (path.is_file() && name.ends_with(".schema.json")).then_some((name, path))
+        })
+        .collect();
+    let priority = |name: &str| match name {
+        "es.schema.json" => 0,
+        "es.default.schema.json" => 1,
+        "en.default.schema.json" => 2,
+        "en.schema.json" => 3,
+        _ => 4,
+    };
+    files.sort_by(|a, b| {
+        priority(&a.0)
+            .cmp(&priority(&b.0))
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    files
+        .into_iter()
+        .filter_map(|(_, path)| fs::read_to_string(path).ok())
+        .filter_map(|raw| json_tolerant::parse_json_tolerant(&raw))
+        .collect()
+}
+
+fn resolve_translation(raw: &str, translations: &[Value]) -> Option<String> {
+    let Some(key) = raw.strip_prefix("t:") else {
+        let trimmed = raw.trim();
+        return (!trimmed.is_empty()).then(|| trimmed.to_string());
+    };
+    for locale in translations {
+        let mut current = Some(locale);
+        for part in key.split('.') {
+            current = current.and_then(|value| value.get(part));
+            if current.is_none() {
+                break;
+            }
+        }
+        if let Some(text) = current.and_then(Value::as_str) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
 fn theme_info_from_settings_schema(
     path: &Path,
     warnings: &mut Vec<String>,
@@ -164,9 +221,9 @@ fn theme_info_from_settings_schema(
         warnings.push("No se pudo leer config/settings_schema.json.".to_string());
         return (None, None, None);
     };
-    let parsed: Value = match serde_json::from_str(&raw) {
-        Ok(value) => value,
-        Err(_) => {
+    let parsed: Value = match json_tolerant::parse_json_tolerant(&raw) {
+        Some(value) => value,
+        None => {
             warnings.push("config/settings_schema.json no contiene JSON válido.".to_string());
             return (None, None, None);
         }
@@ -221,6 +278,7 @@ pub fn inspect_shopify_theme_path(
         );
     }
 
+    let translations = load_schema_translations(theme_path);
     let sections: Vec<ShopifySectionDto> = files_in_dir(&theme_path.join("sections"))
         .into_iter()
         .filter(|(name, _)| name.ends_with(".liquid"))
@@ -235,6 +293,7 @@ pub fn inspect_shopify_theme_path(
                 &id,
                 &format!("sections/{name}"),
                 content.as_deref(),
+                &translations,
                 &mut warnings,
             )
         })
@@ -396,6 +455,27 @@ mod tests {
             .any(|t| t.id == "index" && t.kind == "json"));
         assert_eq!(dto.snippets_count, 1);
         assert_eq!(dto.assets_count, 2);
+    }
+
+    #[test]
+    fn resolves_schema_translation_keys_and_tolerant_json() {
+        let dir = tempdir().unwrap();
+        make_shopify_fixture(dir.path());
+        write(
+            &dir.path().join("sections/translated.liquid"),
+            "{% schema %}{\n  \"name\": \"t:sections.translated.name\",\n  \"settings\": [{\"type\":\"text\"},],\n}{% endschema %}",
+        );
+        write(
+            &dir.path().join("locales/es.schema.json"),
+            "/* locale */ { \"sections\": { \"translated\": { \"name\": \"Sección Traducida\" }, }, }",
+        );
+        let db = AppDatabase::open_in_memory().unwrap();
+        let pid = make_project(&db, dir.path(), Platform::Shopify);
+        let dto = inspect_shopify_theme(&db, &pid).unwrap();
+        let translated = dto.sections.iter().find(|s| s.id == "translated").unwrap();
+        assert_eq!(translated.name, "Sección Traducida");
+        assert!(translated.schema_valid);
+        assert_eq!(translated.settings_count, 1);
     }
 
     #[test]

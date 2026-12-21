@@ -119,8 +119,8 @@ fn seed_from_shopify(db: &AppDatabase, project_id: &str) -> Result<(), AppError>
         for (index, section) in inspection.sections.iter().enumerate() {
             let settings = ThemeSectionSettings {
                 heading: Some(section.name.clone()),
-                subheading: Some(section.path.clone()),
-                button_label: Some("Comprar ahora".to_string()),
+                subheading: None,
+                button_label: None,
                 background_color: Some("#ffffff".to_string()),
                 text_color: Some("#0f172a".to_string()),
             };
@@ -164,8 +164,8 @@ fn seed_from_tiendanube(db: &AppDatabase, project_id: &str) -> Result<(), AppErr
         for (index, section) in inspection.sections.iter().enumerate() {
             let settings = ThemeSectionSettings {
                 heading: Some(section.name.clone()),
-                subheading: Some(section.path.clone()),
-                button_label: Some("Comprar ahora".to_string()),
+                subheading: None,
+                button_label: None,
                 background_color: Some("#ffffff".to_string()),
                 text_color: Some("#0f172a".to_string()),
             };
@@ -185,6 +185,76 @@ fn seed_from_tiendanube(db: &AppDatabase, project_id: &str) -> Result<(), AppErr
                 },
                 &now,
             )?;
+        }
+        Ok(())
+    })
+}
+
+fn repair_shopify_sections(db: &AppDatabase, project_id: &str) -> Result<(), AppError> {
+    let inspection = shopify_theme::inspect_shopify_theme(db, project_id)?;
+    let existing = db.with_conn(|conn| theme_model_repo::list_sections(conn, project_id))?;
+    let now = now_iso();
+    let mut updates: Vec<ThemeSectionRecord> = Vec::new();
+    for section in existing {
+        let Some(inspected) = inspection
+            .sections
+            .iter()
+            .find(|s| s.id == section.section_key)
+        else {
+            continue;
+        };
+        let mut settings = section.settings.clone();
+        let mut changed = false;
+        let raw_name = section.name.clone();
+        let auto_name = raw_name.starts_with("t:")
+            || raw_name == section.section_key
+            || raw_name == inspected.path;
+        let new_name = if auto_name && inspected.name != section.name {
+            changed = true;
+            inspected.name.clone()
+        } else {
+            section.name.clone()
+        };
+        let heading_raw = settings.heading.clone();
+        let auto_heading = heading_raw
+            .as_deref()
+            .map(|h| {
+                h.starts_with("t:")
+                    || h == section.section_key
+                    || h == inspected.path
+                    || h == raw_name
+            })
+            .unwrap_or(false);
+        if auto_heading && settings.heading.as_deref() != Some(new_name.as_str()) {
+            settings.heading = Some(new_name.clone());
+            changed = true;
+        }
+        if settings.subheading.as_deref() == Some(inspected.path.as_str()) {
+            settings.subheading = None;
+            changed = true;
+        }
+        if settings.button_label.as_deref() == Some("Comprar ahora") {
+            settings.button_label = None;
+            changed = true;
+        }
+        if changed {
+            let settings_json = serde_json::to_string(&settings)
+                .map_err(|_| AppError::validation("No se pudo actualizar la sección del tema."))?;
+            updates.push(ThemeSectionRecord {
+                id: section.id,
+                project_id: section.project_id,
+                section_key: section.section_key,
+                name: new_name,
+                kind: section.kind,
+                enabled: section.enabled,
+                order_index: section.order_index,
+                settings_json,
+            });
+        }
+    }
+    db.with_conn(|conn| {
+        for record in &updates {
+            theme_model_repo::update_section(conn, record, &now)?;
         }
         Ok(())
     })
@@ -220,6 +290,8 @@ pub fn load_theme_model(db: &AppDatabase, project_id: &str) -> Result<ThemeModel
             Platform::Shopify => seed_from_shopify(db, project_id)?,
             Platform::Tiendanube => seed_from_tiendanube(db, project_id)?,
         }
+    } else if project.platform == Platform::Shopify {
+        repair_shopify_sections(db, project_id)?;
     }
     build_model(db, project_id)
 }
@@ -384,6 +456,68 @@ mod tests {
         assert_eq!(again.sections.len(), 1);
         assert_eq!(again.sections[0].name, "Hero editado");
         assert_eq!(again.tokens[0].value, "#111111");
+    }
+
+    #[test]
+    fn repairs_auto_seeded_names_buttons_and_paths() {
+        let dir = tempdir().unwrap();
+        fixture(dir.path());
+        write(
+            &dir.path().join("sections/translated.liquid"),
+            "{% schema %}{\"name\":\"t:sections.translated.name\",\"settings\":[]}{% endschema %}",
+        );
+        write(
+            &dir.path().join("locales/es.schema.json"),
+            r#"{"sections":{"translated":{"name":"Traducida"}}}"#,
+        );
+        let db = AppDatabase::open_in_memory().unwrap();
+        let pid = create_project(&db, dir.path(), Platform::Shopify);
+        let seeded = load_theme_model(&db, &pid).unwrap();
+        let translated = seeded
+            .sections
+            .iter()
+            .find(|s| s.section_key == "translated")
+            .unwrap();
+        assert_eq!(translated.name, "Traducida");
+        assert_eq!(translated.settings.button_label, None);
+
+        // Simula una fila sembrada con la versión anterior (clave t:, ruta y CTA por defecto).
+        let now = now_iso();
+        let old_settings = ThemeSectionSettings {
+            heading: Some("t:sections.translated.name".into()),
+            subheading: Some("sections/translated.liquid".into()),
+            button_label: Some("Comprar ahora".into()),
+            background_color: Some("#ffffff".into()),
+            text_color: Some("#0f172a".into()),
+        };
+        db.with_conn(|conn| {
+            theme_model_repo::update_section(
+                conn,
+                &ThemeSectionRecord {
+                    id: translated.id.clone(),
+                    project_id: pid.clone(),
+                    section_key: "translated".into(),
+                    name: "t:sections.translated.name".into(),
+                    kind: "shopify".into(),
+                    enabled: true,
+                    order_index: translated.order_index,
+                    settings_json: serde_json::to_string(&old_settings).unwrap(),
+                },
+                &now,
+            )
+        })
+        .unwrap();
+
+        let repaired = load_theme_model(&db, &pid).unwrap();
+        let fixed = repaired
+            .sections
+            .iter()
+            .find(|s| s.section_key == "translated")
+            .unwrap();
+        assert_eq!(fixed.name, "Traducida");
+        assert_eq!(fixed.settings.heading.as_deref(), Some("Traducida"));
+        assert_eq!(fixed.settings.subheading, None);
+        assert_eq!(fixed.settings.button_label, None);
     }
 
     #[test]
