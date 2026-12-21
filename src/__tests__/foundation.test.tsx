@@ -6,6 +6,7 @@ import App from '../App';
 import * as shopify from '../lib/shopify-ipc';
 import * as tauri from '../lib/tauri';
 import * as themeModelIpc from '../lib/theme-model-ipc';
+import * as tiendanube from '../lib/tiendanube-ipc';
 import type { ProjectDto } from '../types/project';
 import type { ShopifyThemeInspectionDto } from '../types/shopify';
 import type { ThemeModelDto } from '../types/theme-model';
@@ -30,6 +31,11 @@ vi.mock('../lib/theme-model-ipc', () => ({
   loadThemeModel: vi.fn(),
   updateThemeSection: vi.fn(),
   updateDesignToken: vi.fn(),
+}));
+
+vi.mock('../lib/tiendanube-ipc', () => ({
+  inspectTiendanubeTheme: vi.fn(),
+  exportTiendanubeTheme: vi.fn(),
 }));
 
 const project: ProjectDto = {
@@ -88,6 +94,70 @@ const themeModel: ThemeModelDto = {
   ],
 };
 
+const projectTn: ProjectDto = {
+  id: 'tn1',
+  name: 'Ipanema local',
+  description: 'Tema Tiendanube de prueba',
+  platform: 'tiendanube',
+  themePath: '/temas/ipanema',
+  createdAt: '2026-12-21T00:00:00Z',
+  updatedAt: '2026-12-21T00:00:00Z',
+};
+
+const tnInspection = {
+  projectId: 'tn1',
+  valid: true,
+  mode: 'sectionable',
+  themeRoot: '/temas/ipanema',
+  themeName: 'Ipanema Local',
+  hasSettingsSchema: true,
+  layouts: ['layouts/layout.tpl'],
+  sections: [
+    {
+      id: 'hero',
+      name: 'Hero TN',
+      path: 'sections/hero.tpl',
+      schemaValid: true,
+      settingsCount: 2,
+      blocksCount: 1,
+    },
+  ],
+  templates: [{ id: 'pages/home', kind: 'json', path: 'templates/pages/home.json' }],
+  blocksCount: 1,
+  snippetsCount: 1,
+  assetsCount: 1,
+  configFiles: ['config/settings_schema.json'],
+  warnings: [],
+};
+
+const tnModel: ThemeModelDto = {
+  projectId: 'tn1',
+  pages: [
+    { id: 'tn-page-1', projectId: 'tn1', name: 'pages/home', templateKey: 'pages/home', kind: 'json', orderIndex: 0 },
+  ],
+  sections: [
+    {
+      id: 'tn-sec-hero',
+      projectId: 'tn1',
+      sectionKey: 'hero',
+      name: 'Hero TN',
+      kind: 'tiendanube',
+      enabled: true,
+      orderIndex: 0,
+      settings: {
+        heading: 'Hero TN',
+        subheading: 'sections/hero.tpl',
+        buttonLabel: 'Comprar ahora',
+        backgroundColor: '#ffffff',
+        textColor: '#0f172a',
+      },
+    },
+  ],
+  tokens: [
+    { id: 'tn-tok-1', projectId: 'tn1', name: 'Primario', value: '#2563eb', category: 'color', orderIndex: 0 },
+  ],
+};
+
 const inspection: ShopifyThemeInspectionDto = {
   projectId: 'p1',
   valid: true,
@@ -134,6 +204,18 @@ beforeEach(() => {
   vi.mocked(tauri.pickThemeDirectory).mockResolvedValue('/temas/dawn');
   vi.mocked(tauri.pickExportDirectory).mockResolvedValue('/exports');
   vi.mocked(shopify.inspectShopifyTheme).mockResolvedValue(inspection);
+  vi.mocked(tiendanube.inspectTiendanubeTheme).mockResolvedValue(tnInspection);
+  vi.mocked(tiendanube.exportTiendanubeTheme).mockResolvedValue({
+    projectId: 'tn1',
+    outputPath: '/exports/ipanema-local-export',
+    filesCopied: 7,
+    sectionsUpdated: 1,
+    tokensCssPath: '/exports/ipanema-local-export/static/css/theme-studio-tokens.css',
+    manifestPath: '/exports/ipanema-local-export/config/theme_studio.json',
+    valid: true,
+    mode: 'sectionable',
+    warnings: [],
+  });
   vi.mocked(shopify.exportShopifyTheme).mockResolvedValue({
     projectId: 'p1',
     outputPath: '/exports/dawn-local-export',
@@ -264,6 +346,25 @@ describe('Fundación del editor', () => {
     expect(await screen.findByText('Tema exportado')).toBeVisible();
     expect(screen.getByText('/exports/dawn-local-export')).toBeVisible();
     expect(screen.getByText('12 archivos · 2 secciones actualizadas')).toBeVisible();
+  });
+
+  it('abre, edita y exporta un proyecto Tiendanube', async () => {
+    vi.mocked(tauri.listProjects).mockResolvedValue([projectTn]);
+    vi.mocked(themeModelIpc.loadThemeModel).mockResolvedValue(tnModel);
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText('Ipanema local')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+
+    expect((await screen.findAllByText('Hero TN')).length).toBeGreaterThan(0);
+    expect(tiendanube.inspectTiendanubeTheme).toHaveBeenCalledWith('tn1');
+    expect(screen.getByText('Tema Tiendanube')).toBeVisible();
+    expect(screen.getByText('Modo sectionable')).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Guardar sección' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Exportar tema' }));
+    await waitFor(() => expect(tiendanube.exportTiendanubeTheme).toHaveBeenCalledWith('tn1', '/exports'));
+    expect(await screen.findByText('/exports/ipanema-local-export')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

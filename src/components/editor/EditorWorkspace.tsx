@@ -16,9 +16,9 @@ import {
 
 import { exportShopifyTheme, inspectShopifyTheme } from '../../lib/shopify-ipc';
 import { parseCommandError, pickExportDirectory } from '../../lib/tauri';
+import { exportTiendanubeTheme, inspectTiendanubeTheme } from '../../lib/tiendanube-ipc';
 import { loadThemeModel, updateDesignToken, updateThemeSection } from '../../lib/theme-model-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
-import type { ShopifyThemeExportDto, ShopifyThemeInspectionDto } from '../../types/shopify';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
 
 interface EditorWorkspaceProps {
@@ -36,6 +36,37 @@ interface SectionItem {
   settingsCount?: number;
   blocksCount?: number;
   modelSection?: ThemeSectionDto;
+}
+
+interface InspectionView {
+  valid: boolean;
+  themeName: string | null;
+  themeAuthor: string | null;
+  themeVersion: string | null;
+  mode: string | null;
+  layouts: string[];
+  templates: { id: string; kind: string }[];
+  sections: SectionItem[];
+  snippetsCount: number;
+  assetsCount: number;
+  warnings: string[];
+}
+
+interface ExportView {
+  outputPath: string;
+  filesCopied: number;
+  sectionsUpdated: number;
+  tokensCssPath: string | null;
+  warnings: string[];
+}
+
+interface InspectableSection {
+  id: string;
+  name: string;
+  path: string;
+  schemaValid: boolean;
+  settingsCount: number;
+  blocksCount: number;
 }
 
 const SECTIONS: SectionItem[] = [
@@ -210,8 +241,8 @@ function buildModelPreviewHtml(
 </html>`;
 }
 
-function sectionsFromInspection(inspection: ShopifyThemeInspectionDto): SectionItem[] {
-  return inspection.sections.map((section) => ({
+function sectionsFromInspection(sections: InspectableSection[]): SectionItem[] {
+  return sections.map((section) => ({
     id: section.id,
     label: section.name,
     description: `${section.path}${section.schemaValid ? '' : ' · schema inválido'}`,
@@ -257,8 +288,8 @@ function draftFromSection(section: ThemeSectionDto): SectionDraft {
 export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspaceProps) {
   const [selectedId, setSelectedId] = useState('hero');
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
-  const [inspection, setInspection] = useState<ShopifyThemeInspectionDto | null>(null);
-  const [inspecting, setInspecting] = useState(project.platform === 'shopify');
+  const [inspection, setInspection] = useState<InspectionView | null>(null);
+  const [inspecting, setInspecting] = useState(true);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
   const [model, setModel] = useState<ThemeModelDto | null>(null);
   const [modelLoading, setModelLoading] = useState(true);
@@ -269,19 +300,40 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
   const [savingTokens, setSavingTokens] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [exportResult, setExportResult] = useState<ShopifyThemeExportDto | null>(null);
+  const [exportResult, setExportResult] = useState<ExportView | null>(null);
 
   useEffect(() => {
-    if (project.platform !== 'shopify') {
-      setInspection(null);
-      setInspecting(false);
-      setInspectionError(null);
-      return;
-    }
     let cancelled = false;
     setInspecting(true);
     setInspectionError(null);
-    inspectShopifyTheme(project.id)
+    const loader = project.platform === 'shopify'
+      ? inspectShopifyTheme(project.id).then((result) => ({
+          valid: result.valid,
+          themeName: result.themeName,
+          themeAuthor: result.themeAuthor,
+          themeVersion: result.themeVersion,
+          mode: null,
+          layouts: result.layouts,
+          templates: result.templates,
+          sections: sectionsFromInspection(result.sections),
+          snippetsCount: result.snippetsCount,
+          assetsCount: result.assetsCount,
+          warnings: result.warnings,
+        }))
+      : inspectTiendanubeTheme(project.id).then((result) => ({
+          valid: result.valid,
+          themeName: result.themeName,
+          themeAuthor: null,
+          themeVersion: null,
+          mode: result.mode,
+          layouts: result.layouts,
+          templates: result.templates,
+          sections: sectionsFromInspection(result.sections),
+          snippetsCount: result.snippetsCount,
+          assetsCount: result.assetsCount,
+          warnings: result.warnings,
+        }));
+    loader
       .then((result) => {
         if (!cancelled) setInspection(result);
       })
@@ -323,7 +375,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
   }, [project.id]);
 
   const modelSections = model ? sectionsFromModel(model) : [];
-  const inspectionSections = inspection ? sectionsFromInspection(inspection) : [];
+  const inspectionSections = inspection ? inspection.sections : [];
   const sections = modelSections.length > 0
     ? modelSections
     : inspectionSections.length > 0
@@ -427,8 +479,16 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
       const destination = await pickExportDirectory();
       if (!destination) return;
       setExporting(true);
-      const result = await exportShopifyTheme(project.id, destination);
-      setExportResult(result);
+      const result = project.platform === 'shopify'
+        ? await exportShopifyTheme(project.id, destination)
+        : await exportTiendanubeTheme(project.id, destination);
+      setExportResult({
+        outputPath: result.outputPath,
+        filesCopied: result.filesCopied,
+        sectionsUpdated: result.sectionsUpdated,
+        tokensCssPath: result.tokensCssPath,
+        warnings: result.warnings,
+      });
       setActionNotice(`Tema exportado en ${result.outputPath}`);
     } catch (error) {
       setModelError(parseCommandError(error).message);
@@ -485,17 +545,15 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <Smartphone className="h-4 w-4" />
             </button>
           </div>
-          {project.platform === 'shopify' && (
-            <button
-              type="button"
-              disabled={exporting || modelLoading}
-              onClick={() => void handleExportTheme()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {exporting ? 'Exportando...' : 'Exportar tema'}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={exporting || modelLoading}
+            onClick={() => void handleExportTheme()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {exporting ? 'Exportando...' : 'Exportar tema'}
+          </button>
           <button
             type="button"
             onClick={() => void onOpenFolder(project.id)}
@@ -515,7 +573,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           </div>
           {inspecting || modelLoading ? (
             <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-              Leyendo tema Shopify...
+              Leyendo tema {PLATFORM_LABELS[project.platform]}...
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -759,13 +817,13 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <div className="rounded-xl border border-slate-200 p-3">
                 <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <FileCode2 className="h-3.5 w-3.5" />
-                  Tema Shopify
+                  Tema {PLATFORM_LABELS[project.platform]}
                 </div>
                 <p className="text-sm font-semibold text-slate-900">
                   {inspection.themeName ?? project.name}
                 </p>
                 <p className="text-xs text-slate-600">
-                  {inspection.themeAuthor ?? 'Autor no especificado'}
+                  {inspection.themeAuthor ?? (inspection.mode ? `Modo ${inspection.mode}` : 'Autor no especificado')}
                 </p>
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-lg bg-slate-50 p-2">

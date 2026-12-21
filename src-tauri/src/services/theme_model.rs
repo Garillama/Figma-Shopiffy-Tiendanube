@@ -12,6 +12,7 @@ use crate::db::theme_model_repo::{
 use crate::db::AppDatabase;
 use crate::error::AppError;
 use crate::services::shopify_theme;
+use crate::services::tiendanube_theme;
 
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -71,10 +72,10 @@ fn validate_settings(settings: ThemeSectionSettings) -> Result<ThemeSectionSetti
     })
 }
 
-fn seed_tokens(db: &AppDatabase, project_id: &str) -> Result<(), AppError> {
+fn seed_tokens(db: &AppDatabase, project_id: &str, primary: &str) -> Result<(), AppError> {
     let now = now_iso();
     let defaults = [
-        ("Primario", "#15803d", "color"),
+        ("Primario", primary, "color"),
         ("Superficie", "#ffffff", "color"),
         ("Texto", "#0f172a", "color"),
         ("Acento", "#f59e0b", "color"),
@@ -144,6 +145,51 @@ fn seed_from_shopify(db: &AppDatabase, project_id: &str) -> Result<(), AppError>
     })
 }
 
+fn seed_from_tiendanube(db: &AppDatabase, project_id: &str) -> Result<(), AppError> {
+    let inspection = tiendanube_theme::inspect_tiendanube_theme(db, project_id)?;
+    let now = now_iso();
+    db.with_conn(|conn| {
+        for (index, template) in inspection.templates.iter().enumerate() {
+            theme_model_repo::insert_page(
+                conn,
+                &Uuid::new_v4().to_string(),
+                project_id,
+                &template.id,
+                &template.id,
+                &template.kind,
+                index as i64,
+                &now,
+            )?;
+        }
+        for (index, section) in inspection.sections.iter().enumerate() {
+            let settings = ThemeSectionSettings {
+                heading: Some(section.name.clone()),
+                subheading: Some(section.path.clone()),
+                button_label: Some("Comprar ahora".to_string()),
+                background_color: Some("#ffffff".to_string()),
+                text_color: Some("#0f172a".to_string()),
+            };
+            let settings_json = serde_json::to_string(&settings)
+                .map_err(|_| AppError::validation("No se pudo serializar la sección."))?;
+            theme_model_repo::insert_section(
+                conn,
+                &ThemeSectionRecord {
+                    id: Uuid::new_v4().to_string(),
+                    project_id: project_id.to_string(),
+                    section_key: section.id.clone(),
+                    name: section.name.clone(),
+                    kind: "tiendanube".to_string(),
+                    enabled: true,
+                    order_index: index as i64,
+                    settings_json,
+                },
+                &now,
+            )?;
+        }
+        Ok(())
+    })
+}
+
 fn build_model(db: &AppDatabase, project_id: &str) -> Result<ThemeModelDto, AppError> {
     db.with_conn(|conn| {
         Ok(ThemeModelDto {
@@ -162,12 +208,18 @@ pub fn load_theme_model(db: &AppDatabase, project_id: &str) -> Result<ThemeModel
 
     let current = build_model(db, project_id)?;
     if current.tokens.is_empty() {
-        seed_tokens(db, project_id)?;
+        let primary = if project.platform == Platform::Shopify {
+            "#15803d"
+        } else {
+            "#2563eb"
+        };
+        seed_tokens(db, project_id, primary)?;
     }
-    if project.platform == Platform::Shopify
-        && (current.pages.is_empty() || current.sections.is_empty())
-    {
-        seed_from_shopify(db, project_id)?;
+    if current.pages.is_empty() || current.sections.is_empty() {
+        match project.platform {
+            Platform::Shopify => seed_from_shopify(db, project_id)?,
+            Platform::Tiendanube => seed_from_tiendanube(db, project_id)?,
+        }
     }
     build_model(db, project_id)
 }
