@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
+import * as designIpc from '../lib/design-ipc';
 import * as shopify from '../lib/shopify-ipc';
 import * as shopifyPreview from '../lib/shopify-preview-ipc';
 import * as tauri from '../lib/tauri';
@@ -28,6 +29,11 @@ vi.mock('../lib/tauri', async () => ({
 vi.mock('../lib/shopify-ipc', () => ({
   inspectShopifyTheme: vi.fn(),
   exportShopifyTheme: vi.fn(),
+}));
+
+vi.mock('../lib/design-ipc', () => ({
+  loadDesignDocument: vi.fn(),
+  saveDesignDocument: vi.fn(),
 }));
 
 vi.mock('../lib/shopify-preview-ipc', () => ({
@@ -178,6 +184,15 @@ const tnModel: ThemeModelDto = {
   tokens: [
     { id: 'tn-tok-1', projectId: 'tn1', name: 'Primario', value: '#2563eb', category: 'color', orderIndex: 0 },
   ],
+};
+
+const designDoc = {
+  name: 'Home rediseño',
+  frames: [
+    { id: 'frame-desktop', name: 'Inicio — Escritorio', kind: 'desktop' as const, x: 80, y: 80, width: 1440, height: 900, background: '#ffffff' },
+    { id: 'frame-mobile', name: 'Inicio — Móvil', kind: 'mobile' as const, x: 1640, y: 80, width: 390, height: 844, background: '#f8fafc' },
+  ],
+  nodes: [],
 };
 
 const inspection: ShopifyThemeInspectionDto = {
@@ -340,6 +355,11 @@ beforeEach(() => {
     manifestWritten: true,
     filesChanged: ['sections/hero.liquid', 'templates/index.json', 'assets/theme-studio-tokens.css'],
   });
+  vi.mocked(designIpc.loadDesignDocument).mockResolvedValue(designDoc);
+  vi.mocked(designIpc.saveDesignDocument).mockImplementation(async (input) => ({
+    ...input.document,
+    updatedAt: '2026-12-21T02:00:00Z',
+  }));
 });
 
 describe('Fundación del editor', () => {
@@ -545,6 +565,36 @@ describe('Fundación del editor', () => {
     expect(screen.getAllByText('templates/index.json').length).toBeGreaterThan(0);
     expect(screen.getByText(/1 secciones · 1 instancias · 3 ajustes/)).toBeVisible();
     expect(screen.getByText('Cambios aplicados al tema.')).toBeVisible();
+  });
+
+  it('abre el lienzo de diseño, agrega capas y guarda el documento', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Diseñar' }));
+
+    expect(await screen.findByRole('heading', { name: 'Diseño · Dawn local' })).toBeVisible();
+    expect(designIpc.loadDesignDocument).toHaveBeenCalledWith('p1');
+    expect(screen.getByText('Inicio — Escritorio')).toBeVisible();
+    expect(screen.getByText('Inicio — Móvil')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Agregar texto' }));
+    const content = await screen.findByLabelText('Contenido');
+    await user.clear(content);
+    await user.type(content, 'Nuevo título');
+    expect(screen.getAllByText('Nuevo título').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: '+ Desktop' }));
+    expect((await screen.findAllByText(/Página 3 — Escritorio/)).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'Guardar diseño' }));
+    await waitFor(() => expect(designIpc.saveDesignDocument).toHaveBeenCalled());
+    const payload = vi.mocked(designIpc.saveDesignDocument).mock.calls[0][0];
+    expect(payload.projectId).toBe('p1');
+    expect(payload.document.nodes).toHaveLength(1);
+    expect(payload.document.nodes[0].content).toBe('Nuevo título');
+    expect(payload.document.frames).toHaveLength(3);
+    expect(await screen.findByText('Diseño guardado.')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

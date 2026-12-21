@@ -1,10 +1,11 @@
-import { FolderOpen, LayoutTemplate, Pencil, Store, Trash2 } from 'lucide-react';
+import { FolderOpen, LayoutTemplate, Pencil, PenTool, Store, Trash2 } from 'lucide-react';
 
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
 
 interface ProjectCardProps {
   project: ProjectDto;
   onOpenEditor: (project: ProjectDto) => void;
+  onOpenDesign: (project: ProjectDto) => void;
   onOpenFolder: (project: ProjectDto) => void;
   onEdit: (project: ProjectDto) => void;
   onDelete: (project: ProjectDto) => void;
@@ -13,6 +14,7 @@ interface ProjectCardProps {
 export function ProjectCard({
   project,
   onOpenEditor,
+  onOpenDesign,
   onOpenFolder,
   onEdit,
   onDelete,
@@ -56,14 +58,24 @@ export function ProjectCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-        <button
-          type="button"
-          onClick={() => onOpenEditor(project)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-        >
-          <LayoutTemplate className="h-3.5 w-3.5" />
-          Abrir editor
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenEditor(project)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            <LayoutTemplate className="h-3.5 w-3.5" />
+            Abrir editor
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenDesign(project)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            Diseñar
+          </button>
+        </div>
         <div className="flex items-center gap-1">
           <button
             type="button"

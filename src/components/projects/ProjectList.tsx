@@ -30,6 +30,7 @@ interface ProjectListProps {
   onDeleteProject: (id: string) => Promise<void>;
   onOpenFolder: (id: string) => Promise<void>;
   onOpenEditor: (project: ProjectDto) => void;
+  onOpenDesign: (project: ProjectDto) => void;
 }
 
 export function ProjectList({
@@ -46,6 +47,7 @@ export function ProjectList({
   onDeleteProject,
   onOpenFolder,
   onOpenEditor,
+  onOpenDesign,
 }: ProjectListProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectDto | null>(null);
@@ -150,6 +152,7 @@ export function ProjectList({
               key={project.id}
               project={project}
               onOpenEditor={onOpenEditor}
+              onOpenDesign={onOpenDesign}
               onOpenFolder={(item) => void onOpenFolder(item.id)}
               onEdit={openEdit}
               onDelete={setDeletingProject}

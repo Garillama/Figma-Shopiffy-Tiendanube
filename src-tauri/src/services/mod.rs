@@ -1,3 +1,4 @@
+pub mod design_document;
 pub mod json_tolerant;
 pub mod preview_proxy;
 pub mod project_service;

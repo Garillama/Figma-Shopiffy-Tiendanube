@@ -1,3 +1,4 @@
+pub mod design;
 pub mod projects;
 pub mod shopify;
 pub mod shopify_preview;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { DesignCanvasWorkspace } from './components/design/DesignCanvasWorkspace';
 import { EditorWorkspace } from './components/editor/EditorWorkspace';
 import { AppShell, type ActiveSection } from './components/layout/AppShell';
 import { ProjectList } from './components/projects/ProjectList';
@@ -87,6 +88,11 @@ export function App() {
     setSection('editor');
   }
 
+  function handleOpenDesign(project: ProjectDto) {
+    setSelectedProject(project);
+    setSection('design');
+  }
+
   return (
     <AppShell
       activeSection={section}
@@ -94,7 +100,12 @@ export function App() {
       projectCount={projects.length}
       hasSelectedProject={Boolean(selectedProject)}
     >
-      {section === 'editor' && selectedProject ? (
+      {section === 'design' && selectedProject ? (
+        <DesignCanvasWorkspace
+          project={selectedProject}
+          onBack={() => setSection('projects')}
+        />
+      ) : section === 'editor' && selectedProject ? (
         <EditorWorkspace
           project={selectedProject}
           onBack={() => setSection('projects')}
@@ -115,6 +126,7 @@ export function App() {
           onDeleteProject={handleDeleteProject}
           onOpenFolder={handleOpenFolder}
           onOpenEditor={handleOpenEditor}
+          onOpenDesign={handleOpenDesign}
         />
       )}
     </AppShell>

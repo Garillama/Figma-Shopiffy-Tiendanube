@@ -44,9 +44,10 @@ Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: 
 6. **`006-assets-preview-publish`:** Gestión de assets, versiones, publicación controlada y validaciones finales.
 7. **`007-shopify-real-preview`:** Vista previa real del storefront Shopify mediante Shopify CLI `theme dev` integrada en iframe.
 8. **`008-theme-writeback-live-edit`:** Aplicar el modelo (settings, nombres, tokens, manifiesto) a los archivos reales del tema y refrescar la vista previa.
+9. **`009-design-canvas-foundation`:** Lienzo tipo Figma con frames Desktop/Mobile, capas, pan/zoom, inserción/movimiento/redimensionado, propiedades y guardado SQLite.
 
 ## Governance
 
 Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
 
-**Version**: 1.3.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.4.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21

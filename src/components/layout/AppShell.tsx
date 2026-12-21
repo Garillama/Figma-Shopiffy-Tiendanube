@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { FolderKanban, LayoutTemplate, PanelsTopLeft } from 'lucide-react';
+import { FolderKanban, LayoutTemplate, PanelsTopLeft, PenTool } from 'lucide-react';
 
-export type ActiveSection = 'projects' | 'editor';
+export type ActiveSection = 'projects' | 'editor' | 'design';
 
 interface AppShellProps {
   activeSection: ActiveSection;
@@ -50,6 +50,20 @@ export function AppShell({
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
               {projectCount}
             </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasSelectedProject}
+            onClick={() => onSelectSection('design')}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-45 ${
+              activeSection === 'design'
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <PenTool className="h-4 w-4" />
+            Diseño
           </button>
 
           <button
