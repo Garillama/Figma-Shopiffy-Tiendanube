@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { DesignCanvasWorkspace } from './components/design/DesignCanvasWorkspace';
+import { AgentTerminalWorkspace } from './components/editor/AgentTerminalWorkspace';
 import { EditorWorkspace } from './components/editor/EditorWorkspace';
 import { AppShell, type ActiveSection } from './components/layout/AppShell';
 import { ProjectList } from './components/projects/ProjectList';
@@ -111,6 +112,11 @@ export function App() {
     setSection('design');
   }
 
+  function handleOpenAgents(project: ProjectDto) {
+    setSelectedProject(project);
+    setSection('agents');
+  }
+
   return (
     <AppShell
       activeSection={section}
@@ -131,6 +137,11 @@ export function App() {
           onBack={() => setSection('projects')}
           onOpenFolder={handleOpenFolder}
         />
+      ) : section === 'agents' && selectedProject ? (
+        <AgentTerminalWorkspace
+          project={selectedProject}
+          onBack={() => setSection('projects')}
+        />
       ) : (
         <ProjectList
           projects={projects}
@@ -147,6 +158,7 @@ export function App() {
           onOpenFolder={handleOpenFolder}
           onOpenEditor={handleOpenEditor}
           onOpenDesign={handleOpenDesign}
+          onOpenAgents={handleOpenAgents}
         />
       )}
     </AppShell>

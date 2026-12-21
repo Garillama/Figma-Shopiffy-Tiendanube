@@ -41,7 +41,6 @@ import {
   validateThemeForPublish,
 } from '../../lib/theme-tools-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
-import { AgentTerminalPanel } from './AgentTerminalPanel';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
 import type { StorefrontPreviewStateDto } from '../../types/shopify-preview';
 import type { ApplyThemeModelResultDto } from '../../types/theme-writeback';
@@ -972,7 +971,6 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_320px] overflow-hidden">
         <aside className="min-h-0 overflow-y-auto border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4" aria-label="Estructura del tema">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -1584,17 +1582,6 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             )}
           </div>
         </aside>
-      </div>
-      <AgentTerminalPanel
-        project={project}
-        templateId={activeTemplate?.id ?? null}
-        templateSectionKeys={activeTemplate?.sections ?? []}
-        sectionId={selectedModel?.id ?? null}
-        sectionKey={selectedModel?.sectionKey ?? selected.id}
-        sectionLabel={selected.label}
-        device={device}
-        viewMode={previewTab === 'store' ? 'Tienda real' : 'Modelo'}
-      />
       </div>
     </div>
   );

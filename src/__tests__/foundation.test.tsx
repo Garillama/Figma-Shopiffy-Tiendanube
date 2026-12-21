@@ -787,17 +787,23 @@ describe('Fundación del editor', () => {
     expect(screen.getByText('Contexto actualizado desde el tema.')).toBeVisible();
   });
 
-  it('abre terminales IA independientes con el contexto de la página y permite cambiar de agente', async () => {
+  it('abre el espacio separado de terminales IA con contexto de la página y sesiones por agente', async () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByText('Dawn local');
     await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
-    const block = await screen.findByRole('region', { name: 'Terminal IA del proyecto' });
-    expect(within(block).getByText(/IA del proyecto · Terminal con contexto/)).toBeVisible();
-    expect(within(block).getByText('Hero principal')).toBeVisible();
-    expect(within(block).getByText(/Plantilla: index/)).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Terminal IA del proyecto' })).not.toBeInTheDocument();
 
-    await user.click(within(block).getByRole('button', { name: 'Abrir terminal con Claude' }));
+    await user.click(screen.getByRole('button', { name: 'IA / Terminales' }));
+    const terminalArea = await screen.findByRole('region', { name: 'Terminales de agentes' });
+    expect(screen.getByText('IA · Terminales')).toBeVisible();
+    expect(screen.getByText('Contexto de la página')).toBeVisible();
+
+    await waitFor(() => expect(screen.getByLabelText('Template para la IA')).toHaveValue('index'));
+    expect(screen.getByLabelText('Sección para la IA')).toHaveValue('hero');
+    expect(await screen.findByText('Abrir terminal con Claude')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Abrir terminal con Claude' }));
     await waitFor(() => expect(agentTerminalIpc.startAgentTerminal).toHaveBeenCalledWith({
       projectId: 'p1',
       agentId: 'claude',
@@ -807,24 +813,30 @@ describe('Fundación del editor', () => {
       sectionLabel: 'Hero principal',
       templateSectionKeys: ['hero', 'featured'],
       device: 'desktop',
-      viewMode: 'Tienda real',
+      viewMode: 'Página activa',
     }));
-    expect(await within(block).findByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
-    expect(within(block).getByText(/contexto: \/data\/agent-context\/p1\/term-claude\.md/)).toBeVisible();
+    expect(await within(terminalArea).findByRole('tab', { name: 'Sesión de Claude' })).toBeVisible();
+    expect(within(terminalArea).getByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
+    expect(screen.getByText(/contexto: \/data\/agent-context\/p1\/term-claude\.md/)).toBeVisible();
 
-    await user.click(within(block).getByRole('tab', { name: /ChatGPT \(Codex\)/ }));
-    await user.click(within(block).getByRole('button', { name: 'Abrir terminal con ChatGPT (Codex)' }));
-    expect(await within(block).findByRole('tabpanel', { name: 'Terminal de ChatGPT (Codex)' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Seleccionar ChatGPT (Codex)' }));
+    await user.click(await screen.findByRole('button', { name: 'Abrir terminal con ChatGPT (Codex)' }));
+    expect(await within(terminalArea).findByRole('tabpanel', { name: 'Terminal de ChatGPT (Codex)' })).toBeVisible();
     expect(agentTerminalIpc.startAgentTerminal).toHaveBeenCalledTimes(2);
     expect(agentTerminalIpc.startAgentTerminal).toHaveBeenLastCalledWith(expect.objectContaining({
       projectId: 'p1',
       agentId: 'codex',
     }));
 
-    // La sesión de Claude sigue montada mientras se trabaja en la de Codex.
-    expect(within(block).getByRole('tabpanel', { name: 'Terminal de Claude', hidden: true })).toBeInTheDocument();
-    await user.click(within(block).getByRole('tab', { name: /Claude/ }));
-    expect(within(block).getByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
+    // Cada agente conserva su propia sesión PTY al cambiar de pestaña.
+    await user.click(within(terminalArea).getByRole('tab', { name: 'Sesión de Claude' }));
+    expect(within(terminalArea).getByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
+    expect(within(terminalArea).getByRole('tabpanel', { name: 'Terminal de ChatGPT (Codex)', hidden: true })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Proyectos' }));
+    await screen.findByRole('heading', { name: 'Proyectos' });
+    await user.click(screen.getByRole('button', { name: 'Terminal IA' }));
+    expect(await screen.findByRole('region', { name: 'Terminales de agentes' })).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

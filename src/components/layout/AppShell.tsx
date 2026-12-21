@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { FolderKanban, LayoutTemplate, Moon, PanelsTopLeft, PenTool, Sun } from 'lucide-react';
+import { FolderKanban, LayoutTemplate, Moon, PanelsTopLeft, PenTool, SquareTerminal, Sun } from 'lucide-react';
 
-export type ActiveSection = 'projects' | 'editor' | 'design';
+export type ActiveSection = 'projects' | 'editor' | 'design' | 'agents';
 
 interface AppShellProps {
   activeSection: ActiveSection;
@@ -82,6 +82,20 @@ export function AppShell({
           >
             <LayoutTemplate className="h-4 w-4" />
             Editor visual
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasSelectedProject}
+            onClick={() => onSelectSection('agents')}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-45 ${
+              activeSection === 'agents'
+                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <SquareTerminal className="h-4 w-4" />
+            IA / Terminales
           </button>
         </nav>
 

@@ -1,4 +1,4 @@
-import { FolderOpen, LayoutTemplate, Pencil, PenTool, Store, Trash2 } from 'lucide-react';
+import { FolderOpen, LayoutTemplate, Pencil, PenTool, SquareTerminal, Store, Trash2 } from 'lucide-react';
 
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
 
@@ -6,6 +6,7 @@ interface ProjectCardProps {
   project: ProjectDto;
   onOpenEditor: (project: ProjectDto) => void;
   onOpenDesign: (project: ProjectDto) => void;
+  onOpenAgents: (project: ProjectDto) => void;
   onOpenFolder: (project: ProjectDto) => void;
   onEdit: (project: ProjectDto) => void;
   onDelete: (project: ProjectDto) => void;
@@ -15,6 +16,7 @@ export function ProjectCard({
   project,
   onOpenEditor,
   onOpenDesign,
+  onOpenAgents,
   onOpenFolder,
   onEdit,
   onDelete,
@@ -74,6 +76,14 @@ export function ProjectCard({
           >
             <PenTool className="h-3.5 w-3.5" />
             Diseñar
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAgents(project)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <SquareTerminal className="h-3.5 w-3.5" />
+            Terminal IA
           </button>
         </div>
         <div className="flex items-center gap-1">
