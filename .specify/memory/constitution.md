@@ -51,9 +51,10 @@ Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: 
 13. **`013-agent-canvas-apply`:** Aplicación confiable de las propuestas de agentes al lienzo: extracción tolerante, documento de respaldo, auto-aplicación y guardado.
 14. **`014-agent-terminal-gsap`:** Terminal IA embebida por proyecto con contexto de página (template, sección, tokens, contexto visual, lienzo y GSAP) y preview de página animado con GSAP.
 15. **`015-separate-ai-workspace`:** Espacio de IA separado estilo Orca (sección **IA / Terminales** debajo de **Editor visual**), con sesiones PTY independientes por agente y contexto de página seleccionable.
+16. **`016-persist-agent-sessions`:** Las sesiones PTY y el buffer de las terminales IA se conservan al salir y volver al espacio de IA del mismo proyecto.
 
 ## Governance
 
 Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
 
-**Version**: 1.10.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.11.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21

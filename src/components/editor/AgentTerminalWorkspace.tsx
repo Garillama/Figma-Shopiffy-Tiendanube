@@ -36,6 +36,7 @@ import { TerminalViewport } from './TerminalViewport';
 interface AgentTerminalWorkspaceProps {
   project: ProjectDto;
   onBack: () => void;
+  visible?: boolean;
 }
 
 interface TemplateOption {
@@ -64,6 +65,7 @@ function sortAgents(agents: DesignAgentDto[]): DesignAgentDto[] {
 export function AgentTerminalWorkspace({
   project,
   onBack,
+  visible = true,
 }: AgentTerminalWorkspaceProps) {
   const [agents, setAgents] = useState<DesignAgentDto[]>([]);
   const [activeAgentId, setActiveAgentId] = useState('claude');
@@ -665,7 +667,7 @@ export function AgentTerminalWorkspace({
                 >
                   <TerminalViewport
                     sessionId={session.sessionId}
-                    active={selected}
+                    active={selected && visible}
                     registerWriter={registerWriter}
                   />
                 </div>

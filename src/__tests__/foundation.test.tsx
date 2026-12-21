@@ -833,10 +833,17 @@ describe('Fundación del editor', () => {
     expect(within(terminalArea).getByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
     expect(within(terminalArea).getByRole('tabpanel', { name: 'Terminal de ChatGPT (Codex)', hidden: true })).toBeInTheDocument();
 
+    // Salir del espacio de IA y volver conserva las sesiones PTY y sus pestañas.
     await user.click(screen.getByRole('button', { name: 'Proyectos' }));
     await screen.findByRole('heading', { name: 'Proyectos' });
+    expect(agentTerminalIpc.closeAgentTerminal).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Terminal IA' }));
-    expect(await screen.findByRole('region', { name: 'Terminales de agentes' })).toBeVisible();
+    const reopenedArea = await screen.findByRole('region', { name: 'Terminales de agentes' });
+    expect(within(reopenedArea).getByRole('tab', { name: 'Sesión de Claude' })).toBeVisible();
+    expect(within(reopenedArea).getByRole('tab', { name: 'Sesión de ChatGPT (Codex)' })).toBeVisible();
+    expect(within(reopenedArea).getByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
+    expect(agentTerminalIpc.startAgentTerminal).toHaveBeenCalledTimes(2);
+    expect(agentTerminalIpc.closeAgentTerminal).not.toHaveBeenCalled();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

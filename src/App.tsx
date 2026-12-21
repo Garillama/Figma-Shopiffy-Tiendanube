@@ -23,6 +23,7 @@ export function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<Platform | ''>('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [agentsMounted, setAgentsMounted] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const stored = window.localStorage.getItem('theme-studio-theme');
@@ -60,6 +61,12 @@ export function App() {
   useEffect(() => {
     void loadProjects(platformFilter, searchQuery);
   }, [loadProjects, platformFilter, searchQuery]);
+
+  useEffect(() => {
+    if (section === 'agents' && selectedProject) {
+      setAgentsMounted(true);
+    }
+  }, [section, selectedProject]);
 
   async function handleCreateProject(input: {
     name: string;
@@ -114,6 +121,7 @@ export function App() {
 
   function handleOpenAgents(project: ProjectDto) {
     setSelectedProject(project);
+    setAgentsMounted(true);
     setSection('agents');
   }
 
@@ -137,12 +145,7 @@ export function App() {
           onBack={() => setSection('projects')}
           onOpenFolder={handleOpenFolder}
         />
-      ) : section === 'agents' && selectedProject ? (
-        <AgentTerminalWorkspace
-          project={selectedProject}
-          onBack={() => setSection('projects')}
-        />
-      ) : (
+      ) : section === 'agents' && selectedProject ? null : (
         <ProjectList
           projects={projects}
           loading={loading}
@@ -160,6 +163,20 @@ export function App() {
           onOpenDesign={handleOpenDesign}
           onOpenAgents={handleOpenAgents}
         />
+      )}
+      {selectedProject && (agentsMounted || section === 'agents') && (
+        <div
+          className={
+            section === 'agents' ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'hidden'
+          }
+        >
+          <AgentTerminalWorkspace
+            key={selectedProject.id}
+            project={selectedProject}
+            visible={section === 'agents'}
+            onBack={() => setSection('projects')}
+          />
+        </div>
       )}
     </AppShell>
   );
