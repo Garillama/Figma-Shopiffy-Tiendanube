@@ -1,0 +1,31 @@
+[package]
+name = "figma-shopiffy-tiendanube"
+version = "0.1.0"
+description = "Editor visual local-first de temas para Shopify y Tiendanube"
+authors = ["Codefy"]
+edition = "2021"
+
+[lib]
+name = "figma_shopiffy_tiendanube_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "figma-shopiffy-tiendanube"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

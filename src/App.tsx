@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import { EditorWorkspace } from './components/editor/EditorWorkspace';
+import { AppShell, type ActiveSection } from './components/layout/AppShell';
+import { ProjectList } from './components/projects/ProjectList';
+import {
+  createProject,
+  deleteProject,
+  listProjects,
+  openProjectFolder,
+  parseCommandError,
+  updateProject,
+} from './lib/tauri';
+import type { Platform, ProjectDto } from './types/project';
+
+export function App() {
+  const [section, setSection] = useState<ActiveSection>('projects');
+  const [projects, setProjects] = useState<ProjectDto[]>([]);
+  const [selectedProject, setSelectedProject] = useState<ProjectDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [platformFilter, setPlatformFilter] = useState<Platform | ''>('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const loadProjects = useCallback(async (platform: Platform | '', query: string) => {
+    setLoading(true);
+    try {
+      const items = await listProjects({
+        platform: platform || undefined,
+        query: query.trim() || undefined,
+      });
+      setProjects(items);
+    } catch (err) {
+      setErrorBanner(parseCommandError(err).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadProjects(platformFilter, searchQuery);
+  }, [loadProjects, platformFilter, searchQuery]);
+
+  async function handleCreateProject(input: {
+    name: string;
+    description: string;
+    platform: Platform;
+    themePath: string;
+  }) {
+    setErrorBanner(null);
+    await createProject(input);
+    await loadProjects(platformFilter, searchQuery);
+  }
+
+  async function handleUpdateProject(
+    id: string,
+    input: { name: string; description: string; platform: Platform; themePath: string }
+  ) {
+    setErrorBanner(null);
+    const updated = await updateProject({ id, ...input });
+    if (selectedProject?.id === id) setSelectedProject(updated);
+    await loadProjects(platformFilter, searchQuery);
+  }
+
+  async function handleDeleteProject(id: string) {
+    setErrorBanner(null);
+    try {
+      await deleteProject(id);
+      if (selectedProject?.id === id) setSelectedProject(null);
+      await loadProjects(platformFilter, searchQuery);
+    } catch (err) {
+      setErrorBanner(parseCommandError(err).message);
+    }
+  }
+
+  async function handleOpenFolder(id: string) {
+    setErrorBanner(null);
+    try {
+      await openProjectFolder(id);
+    } catch (err) {
+      setErrorBanner(parseCommandError(err).message);
+    }
+  }
+
+  function handleOpenEditor(project: ProjectDto) {
+    setSelectedProject(project);
+    setSection('editor');
+  }
+
+  return (
+    <AppShell
+      activeSection={section}
+      onSelectSection={setSection}
+      projectCount={projects.length}
+      hasSelectedProject={Boolean(selectedProject)}
+    >
+      {section === 'editor' && selectedProject ? (
+        <EditorWorkspace
+          project={selectedProject}
+          onBack={() => setSection('projects')}
+          onOpenFolder={handleOpenFolder}
+        />
+      ) : (
+        <ProjectList
+          projects={projects}
+          loading={loading}
+          errorBanner={errorBanner}
+          platformFilter={platformFilter}
+          searchQuery={searchQuery}
+          onDismissError={() => setErrorBanner(null)}
+          onPlatformFilterChange={setPlatformFilter}
+          onSearchQueryChange={setSearchQuery}
+          onCreateProject={handleCreateProject}
+          onUpdateProject={handleUpdateProject}
+          onDeleteProject={handleDeleteProject}
+          onOpenFolder={handleOpenFolder}
+          onOpenEditor={handleOpenEditor}
+        />
+      )}
+    </AppShell>
+  );
+}
+
+export default App;
