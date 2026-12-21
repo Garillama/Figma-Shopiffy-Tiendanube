@@ -8,7 +8,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -124,7 +124,13 @@ fn handle_connection(mut stream: TcpStream, client: Client, upstream_port: u16) 
         let lower = key.to_ascii_lowercase();
         if matches!(
             lower.as_str(),
-            "host" | "connection" | "content-length" | "accept-encoding"
+            "host"
+                | "connection"
+                | "content-length"
+                | "accept-encoding"
+                | "sec-fetch-site"
+                | "origin"
+                | "referer"
         ) {
             continue;
         }
@@ -245,13 +251,16 @@ mod tests {
     }
 
     #[test]
-    fn proxy_strips_x_frame_options_and_forwards_body() {
+    fn proxy_strips_x_frame_options_and_cross_site_headers() {
         let upstream = TcpListener::bind("127.0.0.1:0").unwrap();
         let upstream_port = upstream.local_addr().unwrap().port();
+        let captured = Arc::new(Mutex::new(String::new()));
+        let captured_clone = captured.clone();
         thread::spawn(move || {
             if let Ok((mut stream, _)) = upstream.accept() {
-                let mut buf = [0u8; 2048];
-                let _ = stream.read(&mut buf);
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                *captured_clone.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).to_string();
                 let body = b"hola tienda";
                 let response = format!(
                     "HTTP/1.1 200 OK\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: frame-ancestors 'none'\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -265,7 +274,9 @@ mod tests {
         let (proxy_port, shutdown) = start_preview_proxy(upstream_port).unwrap();
         let mut stream = TcpStream::connect(("127.0.0.1", proxy_port)).unwrap();
         stream
-            .write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            .write_all(
+                b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nSec-Fetch-Site: cross-site\r\nOrigin: http://localhost:1421\r\nReferer: http://localhost:1421/\r\nConnection: close\r\n\r\n",
+            )
             .unwrap();
         let mut raw = Vec::new();
         stream.read_to_end(&mut raw).unwrap();
@@ -275,5 +286,9 @@ mod tests {
         assert!(!text.to_ascii_lowercase().contains("x-frame-options"));
         assert!(!text.to_ascii_lowercase().contains("frame-ancestors"));
         assert!(text.ends_with("hola tienda"), "{text}");
+        let upstream_request = captured.lock().unwrap().to_ascii_lowercase();
+        assert!(!upstream_request.contains("sec-fetch-site"));
+        assert!(!upstream_request.contains("origin:"));
+        assert!(!upstream_request.contains("referer:"));
     }
 }
