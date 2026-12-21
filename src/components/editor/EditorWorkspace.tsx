@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 
 import { exportShopifyTheme, inspectShopifyTheme } from '../../lib/shopify-ipc';
+import {
+  getStorefrontPreviewState,
+  startStorefrontPreview,
+  stopStorefrontPreview,
+} from '../../lib/shopify-preview-ipc';
 import { parseCommandError, pickExportDirectory } from '../../lib/tauri';
 import { exportTiendanubeTheme, inspectTiendanubeTheme } from '../../lib/tiendanube-ipc';
 import { loadThemeModel, updateDesignToken, updateThemeSection } from '../../lib/theme-model-ipc';
@@ -32,6 +37,7 @@ import {
 } from '../../lib/theme-tools-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
+import type { StorefrontPreviewStateDto } from '../../types/shopify-preview';
 import type {
   PublishReadinessDto,
   ThemeAssetDto,
@@ -351,6 +357,17 @@ function draftFromSection(section: ThemeSectionDto): SectionDraft {
 export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspaceProps) {
   const [selectedId, setSelectedId] = useState('hero');
   const [activeTemplateKey, setActiveTemplateKey] = useState('index');
+  const [previewTab, setPreviewTab] = useState<'store' | 'model'>(
+    project.platform === 'shopify' ? 'store' : 'model'
+  );
+  const [previewState, setPreviewState] = useState<StorefrontPreviewStateDto | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(project.platform === 'shopify');
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [storeDraft, setStoreDraft] = useState('');
+  const [themeIdDraft, setThemeIdDraft] = useState('');
+  const [portDraft, setPortDraft] = useState('9292');
+  const [previewFrameKey, setPreviewFrameKey] = useState(0);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [inspection, setInspection] = useState<InspectionView | null>(null);
   const [inspecting, setInspecting] = useState(true);
@@ -464,6 +481,62 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
       cancelled = true;
     };
   }, [project.id]);
+
+  useEffect(() => {
+    if (project.platform !== 'shopify') {
+      setPreviewState(null);
+      setPreviewLoading(false);
+      setPreviewError(null);
+      setPreviewTab('model');
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    setPreviewTab('store');
+    getStorefrontPreviewState(project.id)
+      .then((state) => {
+        if (cancelled) return;
+        setPreviewState(state);
+        setStoreDraft(state.store ?? '');
+        setThemeIdDraft(state.themeId ?? '');
+        setPortDraft(String(state.port));
+        if (!state.running && state.message && !state.message.includes('detenida')) {
+          setPreviewError(state.message);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setPreviewError(parseCommandError(error).message);
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, project.platform]);
+
+  useEffect(() => {
+    if (project.platform !== 'shopify' || !previewState?.running) return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const next = await getStorefrontPreviewState(project.id);
+        if (cancelled) return;
+        setPreviewState(next);
+        if (!next.running && next.message && !next.message.includes('detenida')) {
+          setPreviewError(next.message);
+        }
+      } catch {
+        // Un fallo pasajero de sondeo se reintenta en el siguiente intervalo.
+      }
+    };
+    const interval = setInterval(() => void tick(), previewState.ready ? 5000 : 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [project.id, project.platform, previewState?.running, previewState?.ready]);
 
   const modelSections = model ? sectionsFromModel(model) : [];
   const inspectionSections = inspection ? inspection.sections : [];
@@ -603,6 +676,41 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
       setModelError(parseCommandError(error).message);
     } finally {
       setSavingTokens(false);
+    }
+  }
+
+  async function handleStartStorefrontPreview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPreviewBusy(true);
+    setPreviewError(null);
+    try {
+      const parsedPort = Number.parseInt(portDraft, 10);
+      const next = await startStorefrontPreview({
+        projectId: project.id,
+        store: storeDraft.trim(),
+        themeId: themeIdDraft.trim() || null,
+        port: Number.isFinite(parsedPort) ? parsedPort : null,
+      });
+      setPreviewState(next);
+      setPreviewTab('store');
+      setPreviewFrameKey((key) => key + 1);
+    } catch (error) {
+      setPreviewError(parseCommandError(error).message);
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
+  async function handleStopStorefrontPreview() {
+    setPreviewBusy(true);
+    setPreviewError(null);
+    try {
+      const next = await stopStorefrontPreview(project.id);
+      setPreviewState(next);
+    } catch (error) {
+      setPreviewError(parseCommandError(error).message);
+    } finally {
+      setPreviewBusy(false);
     }
   }
 
@@ -851,36 +959,180 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
         </aside>
 
         <section className="flex min-h-0 flex-col bg-slate-100">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Store className="h-3.5 w-3.5" />
-              Vista previa del tema
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Store className="h-3.5 w-3.5" />
+                Vista previa del tema
+              </span>
+              {project.platform === 'shopify' && (
+                <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={previewTab === 'store'}
+                    onClick={() => setPreviewTab('store')}
+                    className={`rounded px-2 py-1 text-[11px] font-medium ${
+                      previewTab === 'store' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    Tienda real
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={previewTab === 'model'}
+                    onClick={() => setPreviewTab('model')}
+                    className={`rounded px-2 py-1 text-[11px] font-medium ${
+                      previewTab === 'model' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    Modelo
+                  </button>
+                </div>
+              )}
+            </div>
             <span>
-              {device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox
-              {model && model.sections.length > 0
-                ? activeTemplate
-                  ? ` · ${templateSections.length} secciones en ${activeTemplate.id}`
-                  : ` · ${model.sections.length} secciones`
-                : ''}
+              {previewTab === 'store' && project.platform === 'shopify'
+                ? previewState?.ready
+                  ? 'Shopify CLI · en vivo'
+                  : previewState?.running
+                    ? 'Iniciando...'
+                    : 'Sin conectar'
+                : `${device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox${
+                    model && model.sections.length > 0
+                      ? activeTemplate
+                        ? ` · ${templateSections.length} secciones en ${activeTemplate.id}`
+                        : ` · ${model.sections.length} secciones`
+                      : ''
+                  }`}
             </span>
           </div>
-          {inspection && !inspection.valid && (
+          {inspection && !inspection.valid && previewTab === 'model' && (
             <div role="alert" className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <span>La carpeta no parece un tema Shopify válido. Se muestra la vista de ejemplo.</span>
             </div>
           )}
-          <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
-            <iframe
-              title="Vista previa del tema"
-              sandbox=""
-              srcDoc={previewHtml}
-              className={`h-full min-h-[560px] rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${
-                device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
-              }`}
-            />
-          </div>
+          {previewTab === 'store' && project.platform === 'shopify' ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
+              {previewError && (
+                <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  {previewError}
+                </p>
+              )}
+              {previewState?.running && previewState.ready && previewState.url ? (
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                    <span className="truncate font-mono">{previewState.url}</span>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewFrameKey((key) => key + 1)}
+                        className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Recargar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={previewBusy}
+                        onClick={() => void handleStopStorefrontPreview()}
+                        className="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Detener preview
+                      </button>
+                    </div>
+                  </div>
+                  <iframe
+                    key={previewFrameKey}
+                    title="Tienda Shopify real"
+                    src={previewState.url}
+                    sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+                    className={`mx-auto h-full min-h-[640px] rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${
+                      device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
+                    }`}
+                  />
+                </div>
+              ) : previewState?.running ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+                  <p role="status" className="font-medium text-slate-900">Iniciando Shopify theme dev...</p>
+                  <p className="max-w-md text-xs text-slate-500">
+                    Subiendo el tema a un tema de desarrollo y esperando el servidor local en el puerto {previewState.port}.
+                    Esto puede tardar unos segundos.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={previewBusy}
+                    onClick={() => void handleStopStorefrontPreview()}
+                    className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Detener
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleStartStorefrontPreview}
+                  className="mx-auto w-full max-w-lg space-y-4 rounded-xl border border-slate-200 bg-white p-6 text-sm shadow-sm"
+                >
+                  <div>
+                    <h3 className="font-semibold text-slate-900">Conectar tienda Shopify real</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                      Usa Shopify CLI (<code>shopify theme dev</code>) para renderizar el tema real dentro de la app.
+                      Se trabaja sobre un tema de desarrollo; tu tema live no se modifica.
+                    </p>
+                  </div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Tienda Shopify
+                    <input
+                      aria-label="Tienda Shopify"
+                      value={storeDraft}
+                      onChange={(event) => setStoreDraft(event.target.value)}
+                      placeholder="ahkimpech.myshopify.com"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Theme ID (opcional)
+                      <input
+                        aria-label="Theme ID"
+                        value={themeIdDraft}
+                        onChange={(event) => setThemeIdDraft(event.target.value)}
+                        placeholder="Vacío = tema de desarrollo"
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Puerto local
+                      <input
+                        aria-label="Puerto local"
+                        value={portDraft}
+                        inputMode="numeric"
+                        onChange={(event) => setPortDraft(event.target.value)}
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={previewBusy || previewLoading}
+                    className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {previewBusy ? 'Iniciando...' : previewLoading ? 'Cargando...' : 'Iniciar tienda real'}
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
+              <iframe
+                title="Vista previa del tema"
+                sandbox=""
+                srcDoc={previewHtml}
+                className={`h-full min-h-[560px] rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${
+                  device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
+                }`}
+              />
+            </div>
+          )}
         </section>
 
         <aside className="min-h-0 overflow-y-auto border-l border-slate-200 bg-white p-4" aria-label="Propiedades">

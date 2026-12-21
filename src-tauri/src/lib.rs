@@ -6,10 +6,12 @@ mod services;
 use tauri::Manager;
 
 use db::AppDatabase;
+use services::shopify_preview::PreviewManager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(PreviewManager::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -38,6 +40,9 @@ pub fn run() {
             commands::theme_tools::restore_theme_version,
             commands::theme_tools::validate_theme_for_publish,
             commands::theme_tools::export_theme_zip,
+            commands::shopify_preview::get_storefront_preview_state,
+            commands::shopify_preview::start_storefront_preview,
+            commands::shopify_preview::stop_storefront_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Theme Studio");

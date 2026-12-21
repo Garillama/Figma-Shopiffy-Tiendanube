@@ -42,9 +42,10 @@ Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: 
 4. **`004-shopify-export`:** Exportación real de una copia del tema Shopify aplicando el modelo editado, tokens CSS y manifiesto, sin tocar la fuente.
 5. **`005-tiendanube-adapter`:** Adaptador Tiendanube sobre el modelo común.
 6. **`006-assets-preview-publish`:** Gestión de assets, versiones, publicación controlada y validaciones finales.
+7. **`007-shopify-real-preview`:** Vista previa real del storefront Shopify mediante Shopify CLI `theme dev` integrada en iframe.
 
 ## Governance
 
 Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.2.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21

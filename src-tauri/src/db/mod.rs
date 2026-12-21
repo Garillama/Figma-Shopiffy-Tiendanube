@@ -1,3 +1,4 @@
+pub mod preview_repo;
 pub mod projects_repo;
 pub mod theme_model_repo;
 pub mod theme_versions_repo;
@@ -13,6 +14,7 @@ use crate::error::AppError;
 const MIGRATION_001: &str = include_str!("migrations/001_create_projects.sql");
 const MIGRATION_002: &str = include_str!("migrations/002_create_theme_model.sql");
 const MIGRATION_003: &str = include_str!("migrations/003_create_theme_versions.sql");
+const MIGRATION_004: &str = include_str!("migrations/004_create_preview_settings.sql");
 
 pub struct AppDatabase {
     conn: Mutex<Connection>,
@@ -57,6 +59,12 @@ impl AppDatabase {
             tx.execute_batch("PRAGMA user_version = 3;")?;
             tx.commit()?;
         }
+        if version < 4 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(MIGRATION_004)?;
+            tx.execute_batch("PRAGMA user_version = 4;")?;
+            tx.commit()?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -76,11 +84,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_in_memory_applies_migration_3() {
+    fn open_in_memory_applies_migration_4() {
         let db = AppDatabase::open_in_memory().expect("abre db");
         db.with_conn(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-            assert_eq!(version, 3);
+            assert_eq!(version, 4);
             for table in [
                 "projects",
                 "theme_pages",

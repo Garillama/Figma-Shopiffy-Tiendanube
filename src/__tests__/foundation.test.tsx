@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import * as shopify from '../lib/shopify-ipc';
+import * as shopifyPreview from '../lib/shopify-preview-ipc';
 import * as tauri from '../lib/tauri';
 import * as themeModelIpc from '../lib/theme-model-ipc';
 import * as themeTools from '../lib/theme-tools-ipc';
@@ -26,6 +27,12 @@ vi.mock('../lib/tauri', async () => ({
 vi.mock('../lib/shopify-ipc', () => ({
   inspectShopifyTheme: vi.fn(),
   exportShopifyTheme: vi.fn(),
+}));
+
+vi.mock('../lib/shopify-preview-ipc', () => ({
+  getStorefrontPreviewState: vi.fn(),
+  startStorefrontPreview: vi.fn(),
+  stopStorefrontPreview: vi.fn(),
 }));
 
 vi.mock('../lib/theme-model-ipc', () => ({
@@ -288,6 +295,36 @@ beforeEach(() => {
     valid: true,
     warnings: [],
   });
+  vi.mocked(shopifyPreview.getStorefrontPreviewState).mockResolvedValue({
+    projectId: 'p1',
+    store: 'ahkimpech.myshopify.com',
+    themeId: '191507464428',
+    port: 9292,
+    running: false,
+    ready: false,
+    url: null,
+    message: null,
+  });
+  vi.mocked(shopifyPreview.startStorefrontPreview).mockResolvedValue({
+    projectId: 'p1',
+    store: 'ahkimpech.myshopify.com',
+    themeId: '191507464428',
+    port: 9292,
+    running: true,
+    ready: true,
+    url: 'http://127.0.0.1:9292',
+    message: null,
+  });
+  vi.mocked(shopifyPreview.stopStorefrontPreview).mockResolvedValue({
+    projectId: 'p1',
+    store: 'ahkimpech.myshopify.com',
+    themeId: '191507464428',
+    port: 9292,
+    running: false,
+    ready: false,
+    url: null,
+    message: 'Vista previa detenida.',
+  });
 });
 
 describe('Fundación del editor', () => {
@@ -301,6 +338,7 @@ describe('Fundación del editor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
     expect(screen.getByText('Estructura')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Modelo' }));
     expect(screen.getByTitle('Vista previa del tema')).toBeInTheDocument();
     expect((await screen.findAllByText('Hero principal')).length).toBeGreaterThan(0);
     expect(shopify.inspectShopifyTheme).toHaveBeenCalledWith('p1');
@@ -451,6 +489,27 @@ describe('Fundación del editor', () => {
     expect(await screen.findByText('/exports/dawn-local-export.zip')).toBeVisible();
   });
 
+  it('inicia la vista previa real de Shopify con theme dev', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+
+    const storeInput = await screen.findByLabelText('Tienda Shopify');
+    await waitFor(() => expect(storeInput).toHaveValue('ahkimpech.myshopify.com'));
+    expect(screen.getByLabelText('Theme ID')).toHaveValue('191507464428');
+    await user.click(screen.getByRole('button', { name: 'Iniciar tienda real' }));
+    await waitFor(() => expect(shopifyPreview.startStorefrontPreview).toHaveBeenCalledWith({
+      projectId: 'p1',
+      store: 'ahkimpech.myshopify.com',
+      themeId: '191507464428',
+      port: 9292,
+    }));
+    const frame = await screen.findByTitle('Tienda Shopify real');
+    expect(frame).toHaveAttribute('src', 'http://127.0.0.1:9292');
+    expect(screen.getByText('Shopify CLI · en vivo')).toBeVisible();
+  });
+
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {
     vi.mocked(shopify.inspectShopifyTheme).mockResolvedValueOnce({
       ...inspection,
@@ -464,6 +523,7 @@ describe('Fundación del editor', () => {
     render(<App />);
     await screen.findByText('Dawn local');
     await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+    await user.click(screen.getByRole('button', { name: 'Modelo' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('no parece un tema Shopify válido');
     expect(screen.getByText('Advertencias del tema')).toBeVisible();
