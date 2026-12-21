@@ -18,6 +18,7 @@ use crate::db::design_agent_repo::{self, DesignAgentRunRecord};
 use crate::db::projects_repo::{self, ProjectDto};
 use crate::db::AppDatabase;
 use crate::error::AppError;
+use crate::services::design_context;
 use crate::services::design_document::{self, validate_design_document, DesignDocumentDto};
 use crate::services::theme_model;
 
@@ -381,6 +382,22 @@ fn load_project(db: &AppDatabase, project_id: &str) -> Result<ProjectDto, AppErr
         .ok_or_else(|| AppError::project_not_found("No se encontró el proyecto."))
 }
 
+fn push_design_group(
+    context: &mut String,
+    label: &str,
+    tokens: &[design_context::DesignContextTokenDto],
+) {
+    if tokens.is_empty() {
+        return;
+    }
+    let rendered: Vec<String> = tokens
+        .iter()
+        .take(40)
+        .map(|token| format!("{}={}", token.name, token.value))
+        .collect();
+    context.push_str(&format!("- {label}: {}\n", rendered.join(", ")));
+}
+
 fn build_shared_context(
     db: &AppDatabase,
     project: &ProjectDto,
@@ -402,6 +419,26 @@ fn build_shared_context(
         project.theme_path,
         document.as_ref().map_or("(sin documento)", |d| d.name.as_str()),
     ));
+
+    context.push_str("\n# CONTEXTO DE DISEÑO EXCLUSIVO DE ESTE PROYECTO\n");
+    context.push_str("Usa como sistema base los colores, tipografía, bordes, espaciados y sombras de ESTE proyecto. No reutilices tokens visuales de otros proyectos ni inventes una paleta ajena; mantén consistencia con lo que ya está definido.\n");
+    match design_context::get_project_design_context(db, &project.id) {
+        Ok(design) => {
+            context.push_str(&format!("- Fuente: {}\n", design.source));
+            push_design_group(&mut context, "Colores globales", &design.colors);
+            push_design_group(&mut context, "Tipografía", &design.typography);
+            push_design_group(&mut context, "Bordes y radios", &design.borders);
+            push_design_group(&mut context, "Espaciados", &design.spacing);
+            push_design_group(&mut context, "Sombras", &design.shadows);
+            push_design_group(&mut context, "Otros (layout/componentes)", &design.other);
+            if let Some(notes) = design.notes {
+                context.push_str(&format!("- Notas del proyecto: {notes}\n"));
+            }
+        }
+        Err(error) => context.push_str(&format!(
+            "(No se pudo cargar el contexto de diseño del proyecto: {error})\n"
+        )),
+    }
 
     if let Some(doc) = &document {
         context.push_str("\n# LIENZO ACTUAL (JSON)\n");
@@ -890,6 +927,70 @@ Propuesta final de prueba.
         assert!(all_prompts.contains("anti-slop"));
         assert!(all_prompts.contains("Tema"));
         assert_eq!(list_design_agent_runs(&db, &pid).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn injects_only_current_project_design_context() {
+        let (db, pid_a, dir_a) = setup();
+        fs::create_dir_all(dir_a.path().join("config")).unwrap();
+        fs::write(
+            dir_a.path().join("config/settings_data.json"),
+            r####"{"current":{"color_primary":"#c8102e","font_headings":"Poppins"}}"####,
+        )
+        .unwrap();
+        let dir_b = tempdir().unwrap();
+        fs::create_dir_all(dir_b.path().join("config")).unwrap();
+        fs::write(
+            dir_b.path().join("config/settings_data.json"),
+            r####"{"current":{"color_primary":"#00a1ff","font_headings":"Roboto"}}"####,
+        )
+        .unwrap();
+        let pid_b = project_service::create_project(
+            &db,
+            CreateProjectInput {
+                name: "Proyecto B".into(),
+                description: None,
+                platform: Platform::Shopify,
+                theme_path: dir_b.path().to_string_lossy().to_string(),
+            },
+        )
+        .unwrap()
+        .id;
+        let prompts = Arc::new(Mutex::new(Vec::new()));
+        let runner = FakeRunner {
+            prompts: prompts.clone(),
+        };
+        run_design_orchestration_with_runner(
+            &db,
+            &runner,
+            RunDesignOrchestrationInput {
+                project_id: pid_a,
+                brief: "Diseño A".into(),
+                coordinator: "claude".into(),
+                specialists: vec![],
+            },
+        )
+        .unwrap();
+        run_design_orchestration_with_runner(
+            &db,
+            &runner,
+            RunDesignOrchestrationInput {
+                project_id: pid_b,
+                brief: "Diseño B".into(),
+                coordinator: "claude".into(),
+                specialists: vec![],
+            },
+        )
+        .unwrap();
+        let all = prompts.lock().unwrap().join("\n");
+        let chunks: Vec<&str> = all.split("BRIEF DEL USUARIO").collect();
+        assert!(chunks[1].contains("#c8102e"));
+        assert!(chunks[1].contains("Poppins"));
+        assert!(!chunks[1].contains("#00a1ff"));
+        assert!(!chunks[1].contains("Roboto"));
+        assert!(chunks[2].contains("#00a1ff"));
+        assert!(chunks[2].contains("Roboto"));
+        assert!(!chunks[2].contains("#c8102e"));
     }
 
     #[test]

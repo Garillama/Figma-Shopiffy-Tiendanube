@@ -1,5 +1,6 @@
 pub mod design;
 pub mod design_agents;
+pub mod design_context;
 pub mod projects;
 pub mod shopify;
 pub mod shopify_preview;

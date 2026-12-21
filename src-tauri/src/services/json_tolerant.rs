@@ -13,7 +13,17 @@ pub fn sanitize_json(raw: &str) -> String {
     while i < chars.len() {
         let c = chars[i];
         if in_string {
-            out.push(c);
+            if c == '\n' {
+                out.push_str("\\n");
+            } else if c == '\r' {
+                out.push_str("\\r");
+            } else if c == '\t' {
+                out.push_str("\\t");
+            } else if (c as u32) < 0x20 {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            } else {
+                out.push(c);
+            }
             if escaped {
                 escaped = false;
             } else if c == '\\' {
@@ -84,5 +94,12 @@ mod tests {
         assert_eq!(value["name"], "Valor, con coma");
         assert_eq!(value["list"].as_array().unwrap().len(), 2);
         assert_eq!(value["nested"]["a"], true);
+    }
+
+    #[test]
+    fn escapes_raw_control_chars_inside_strings() {
+        let raw = "{\"text\": \"hola\nmundo\"}";
+        let value = parse_json_tolerant(raw).unwrap();
+        assert_eq!(value["text"], "hola\nmundo");
     }
 }

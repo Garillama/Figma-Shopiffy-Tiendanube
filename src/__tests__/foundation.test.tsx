@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import * as designAgentsIpc from '../lib/design-agents-ipc';
+import * as designContextIpc from '../lib/design-context-ipc';
 import * as designIpc from '../lib/design-ipc';
 import * as shopify from '../lib/shopify-ipc';
 import * as shopifyPreview from '../lib/shopify-preview-ipc';
@@ -41,6 +42,12 @@ vi.mock('../lib/design-agents-ipc', () => ({
   listDesignAgents: vi.fn(),
   runDesignOrchestration: vi.fn(),
   listDesignAgentRuns: vi.fn(),
+}));
+
+vi.mock('../lib/design-context-ipc', () => ({
+  getProjectDesignContext: vi.fn(),
+  refreshProjectDesignContext: vi.fn(),
+  updateProjectDesignContextNotes: vi.fn(),
 }));
 
 vi.mock('../lib/shopify-preview-ipc', () => ({
@@ -408,6 +415,33 @@ beforeEach(() => {
     createdAt: '2026-12-21T03:00:00Z',
     updatedAt: '2026-12-21T03:00:00Z',
   });
+  const designContext = {
+    projectId: 'p1',
+    projectName: 'Dawn local',
+    platform: 'shopify',
+    colors: [
+      { name: 'color_primary', value: '#c8102e', source: 'config/settings_data.json' },
+      { name: 'background_color', value: '#ffffff', source: 'config/settings_data.json' },
+    ],
+    typography: [{ name: 'font_headings', value: 'Poppins', source: 'config/settings_data.json' }],
+    borders: [{ name: 'button_radius', value: '12', source: 'config/settings_data.json' }],
+    spacing: [{ name: 'section_spacing', value: '32', source: 'config/settings_data.json' }],
+    shadows: [],
+    other: [],
+    notes: null,
+    source: 'Tema Shopify · extraído automáticamente',
+    updatedAt: '2026-12-21T02:00:00Z',
+  };
+  vi.mocked(designContextIpc.getProjectDesignContext).mockResolvedValue(designContext);
+  vi.mocked(designContextIpc.refreshProjectDesignContext).mockResolvedValue({
+    ...designContext,
+    colors: [{ name: 'color_primary', value: '#abcdef', source: 'config/settings_data.json' }],
+    notes: 'Notas guardadas',
+  });
+  vi.mocked(designContextIpc.updateProjectDesignContextNotes).mockImplementation(async (input) => ({
+    ...designContext,
+    notes: input.notes,
+  }));
 });
 
 describe('Fundación del editor', () => {
@@ -673,6 +707,36 @@ describe('Fundación del editor', () => {
     expect((await screen.findAllByText(/Agente — Escritorio/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Propuesta del agente').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Propuesta aplicada al lienzo/).length).toBeGreaterThan(0);
+  });
+
+  it('muestra el contexto de diseño exclusivo del proyecto y guarda notas', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Diseñar' }));
+    await screen.findByRole('heading', { name: 'Diseño · Dawn local' });
+
+    await user.click(screen.getByRole('button', { name: 'Contexto del proyecto' }));
+    expect(await screen.findByRole('dialog', { name: 'Contexto de diseño del proyecto' })).toBeVisible();
+    expect(designContextIpc.getProjectDesignContext).toHaveBeenCalledWith('p1');
+    expect(await screen.findByText('Colores globales')).toBeVisible();
+    expect(screen.getByText('#c8102e')).toBeVisible();
+    expect(screen.getByText('Poppins')).toBeVisible();
+    expect(screen.getByText('Tema Shopify · extraído automáticamente')).toBeVisible();
+
+    const notes = screen.getByLabelText('Notas de diseño del proyecto');
+    await user.type(notes, 'Usar fotografía cálida');
+    await user.click(screen.getByRole('button', { name: 'Guardar notas del proyecto' }));
+    await waitFor(() => expect(designContextIpc.updateProjectDesignContextNotes).toHaveBeenCalledWith({
+      projectId: 'p1',
+      notes: 'Usar fotografía cálida',
+    }));
+    expect(await screen.findByText('Notas del proyecto guardadas.')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Re-extraer del tema' }));
+    await waitFor(() => expect(designContextIpc.refreshProjectDesignContext).toHaveBeenCalledWith('p1'));
+    expect(await screen.findByText('#abcdef')).toBeVisible();
+    expect(screen.getByText('Contexto actualizado desde el tema.')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

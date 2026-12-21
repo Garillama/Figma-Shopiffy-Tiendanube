@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  ArrowLeft, Copy, Frame, Image as ImageIcon, Layers, Minus, MousePointer2, Plus, Redo2,
+  ArrowLeft, Copy, Frame, Image as ImageIcon, Layers, Minus, MousePointer2, Palette, Plus, Redo2,
   Save, Sparkles, Square, Trash2, Type, Undo2,
 } from 'lucide-react';
 
 import { loadDesignDocument, saveDesignDocument } from '../../lib/design-ipc';
 import { DesignAgentsPanel } from './DesignAgentsPanel';
+import { DesignContextPanel } from './DesignContextPanel';
 import { parseCommandError } from '../../lib/tauri';
 import type { ProjectDto } from '../../types/project';
 import type { DesignDocument, DesignFrame, DesignNode, DesignNodeKind } from '../../types/design';
@@ -63,6 +64,7 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
   const [past, setPast] = useState<DesignDocument[]>([]);
   const [future, setFuture] = useState<DesignDocument[]>([]);
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const dragRef = useRef<DragState | null>(null);
 
   useEffect(() => {
@@ -246,6 +248,9 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
             <button type="button" aria-label="Aumentar zoom" onClick={() => setZoom((value) => clampZoom(value + 0.1))} className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-800"><Plus className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => { setZoom(0.6); setPan({ x: 40, y: 60 }); }} className="ml-1 rounded px-1.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">Centrar</button>
           </div>
+          <button type="button" onClick={() => setContextOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
+            <Palette className="h-3.5 w-3.5" /> Contexto del proyecto
+          </button>
           <button type="button" onClick={() => setAgentsOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/40 px-3 py-1.5 text-xs font-medium text-violet-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-950/60">
             <Sparkles className="h-3.5 w-3.5" /> Agentes IA
           </button>
@@ -383,6 +388,9 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
           onApplyDocument={applyAgentDocument}
           onClose={() => setAgentsOpen(false)}
         />
+      )}
+      {contextOpen && (
+        <DesignContextPanel project={project} onClose={() => setContextOpen(false)} />
       )}
     </div>
   );

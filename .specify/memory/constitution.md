@@ -47,9 +47,10 @@ Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: 
 9. **`009-design-canvas-foundation`:** Lienzo tipo Figma con frames Desktop/Mobile, capas, pan/zoom, inserción/movimiento/redimensionado, propiedades y guardado SQLite.
 10. **`010-design-agent-orchestration`:** Orquestación multi-agente estilo Orca (Claude, ChatGPT/Codex, OpenCode Go, Antigravity) con planner, especialistas en paralelo, síntesis, contexto de diseño y documento aplicable al lienzo.
 11. **`011-dark-mode`:** Tema oscuro de la aplicación con toggle persistente y cobertura visual completa.
+12. **`012-project-design-context`:** Contexto visual exclusivo por proyecto (colores, tipografía, bordes, spacing, sombras, notas) extraído de su tema y usado por los agentes IA sin compartirse entre proyectos.
 
 ## Governance
 
 Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
 
-**Version**: 1.6.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.7.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
