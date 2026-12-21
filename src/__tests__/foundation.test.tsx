@@ -698,16 +698,22 @@ describe('Fundación del editor', () => {
       projectId: 'p1',
       brief: 'Rediseñar home premium',
       coordinator: 'claude',
-      specialists: ['codex', 'opencode', 'antigravity'],
+      specialists: [],
       parallelSpecialists: false,
     }));
     expect(await screen.findByText('Propuesta final')).toBeVisible();
     expect(screen.getByText(/# Propuesta final de agentes/)).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Aplicar propuesta al lienzo' }));
+    // La propuesta se aplica y guarda automáticamente al terminar la orquestación.
+    await waitFor(() => expect(designIpc.saveDesignDocument).toHaveBeenCalled());
     expect((await screen.findAllByText(/Agente — Escritorio/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Propuesta del agente').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Propuesta aplicada al lienzo/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Aplicar propuesta al lienzo' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Ver lienzo' }));
+    expect(screen.queryByRole('dialog', { name: 'Orquestación de diseño IA' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Agente — Escritorio/).length).toBeGreaterThan(0);
   });
 
   it('muestra el contexto de diseño exclusivo del proyecto y guarda notas', async () => {

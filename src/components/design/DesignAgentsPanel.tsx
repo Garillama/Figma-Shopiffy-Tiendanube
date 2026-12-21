@@ -14,7 +14,7 @@ import type { ProjectDto } from '../../types/project';
 interface DesignAgentsPanelProps {
   project: ProjectDto;
   currentDocument: DesignDocument | null;
-  onApplyDocument: (document: DesignDocument) => void;
+  onApplyDocument: (document: DesignDocument) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -55,7 +55,9 @@ export function DesignAgentsPanel({
           ?? agentList[0]?.id
           ?? 'claude';
         setCoordinator(nextCoordinator);
-        setSpecialists(available.filter((agent) => agent.id !== nextCoordinator).map((agent) => agent.id));
+        // Por defecto solo Planner + síntesis: más rápido y con menos RAM.
+        // Los especialistas quedan disponibles para activarlos manualmente.
+        setSpecialists([]);
       })
       .catch((cause) => {
         if (!cancelled) setError(parseCommandError(cause).message);
@@ -98,6 +100,12 @@ export function DesignAgentsPanel({
       });
       setSelectedRun(result);
       setRuns((current) => [result, ...current.filter((item) => item.id !== result.id)]);
+      if (result.document) {
+        await onApplyDocument(result.document);
+        setAppliedNotice('Propuesta aplicada al lienzo y guardada. Cierra este panel o pulsa “Ver lienzo” para revisarla.');
+      } else {
+        setError('El equipo no devolvió un documento aplicable al lienzo. Revisa la propuesta o vuelve a intentarlo.');
+      }
     } catch (cause) {
       setError(parseCommandError(cause).message);
     } finally {
@@ -105,10 +113,15 @@ export function DesignAgentsPanel({
     }
   }
 
-  function applyDocument() {
+  async function applyDocument() {
     if (!selectedRun?.document) return;
-    onApplyDocument(selectedRun.document);
-    setAppliedNotice('Propuesta aplicada al lienzo. Guarda el diseño para conservarla.');
+    setError(null);
+    try {
+      await onApplyDocument(selectedRun.document);
+      setAppliedNotice('Propuesta aplicada y guardada en el lienzo.');
+    } catch (cause) {
+      setError(parseCommandError(cause).message);
+    }
   }
 
   return (
@@ -237,7 +250,7 @@ export function DesignAgentsPanel({
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Por defecto los especialistas corren en secuencia para ahorrar memoria; la orquestación trabaja en segundo plano y puedes seguir usando la app.
+                    La propuesta se aplicará y guardará automáticamente en el lienzo al terminar. Activa especialistas solo si quieres más profundidad (cada uno añade tiempo y memoria).
                   </p>
                   <button
                     type="submit"
@@ -309,7 +322,7 @@ export function DesignAgentsPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={applyDocument}
+                        onClick={() => void applyDocument()}
                         className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
                       >
                         Aplicar propuesta al lienzo
@@ -320,9 +333,16 @@ export function DesignAgentsPanel({
                     </div>
                   )}
                   {appliedNotice && (
-                    <p role="status" className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 p-2 text-xs text-emerald-700 dark:text-emerald-300">
-                      {appliedNotice}
-                    </p>
+                    <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 p-2 text-xs text-emerald-700 dark:text-emerald-300">
+                      <span>{appliedNotice}</span>
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-lg border border-emerald-300 dark:border-emerald-800 px-2.5 py-1 text-[11px] font-medium hover:bg-emerald-100 dark:hover:bg-emerald-950/60"
+                      >
+                        Ver lienzo
+                      </button>
+                    </div>
                   )}
                 </section>
               )}

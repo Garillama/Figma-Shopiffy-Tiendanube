@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::db::design_agent_repo::{self, DesignAgentRunRecord};
@@ -19,10 +20,12 @@ use crate::db::projects_repo::{self, ProjectDto};
 use crate::db::AppDatabase;
 use crate::error::AppError;
 use crate::services::design_context;
-use crate::services::design_document::{self, validate_design_document, DesignDocumentDto};
+use crate::services::design_document::{
+    self, validate_design_document, DesignDocumentDto, DesignFrameDto, DesignNodeDto,
+};
 use crate::services::theme_model;
 
-const AGENT_TIMEOUT: Duration = Duration::from_secs(240);
+const AGENT_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_BRIEF_CHARS: usize = 6000;
 const MAX_CONTEXT_DOCUMENT_CHARS: usize = 24_000;
 const MAX_RESULT_CHARS: usize = 120_000;
@@ -39,7 +42,9 @@ Criterios obligatorios:
 - Accesibilidad: contraste, foco visible, orden de tabulación, textos alternativos, etiquetas y estados de error.
 - E-commerce/CRO: propuesta de valor clara above the fold, CTA visibles, prueba/confianza, reducción de fricción, contenido real en español (nunca lorem ipsum).
 - Componentes reutilizables y tokens consistentes; no inventes colores/tamaños sin sistema.
-- No ejecutes herramientas, comandos ni modifiques archivos: responde solo con tu análisis/propuesta en texto."#;
+- No ejecutes herramientas, comandos ni modifiques archivos: responde solo con tu análisis/propuesta en texto.
+- No hagas preguntas ni pidas confirmaciones: asume supuestos razonables y entrega una propuesta completa y accionable.
+- Sé conciso: prioriza decisiones concretas (medidas, colores, copy) sobre explicaciones largas."#;
 
 const PLANNER_PROMPT: &str = r#"FASE 1 · PLANIFICACIÓN Y DIRECCIÓN CREATIVA
 Eres el/la Director/a Creativo/a y Planner principal. Analiza el brief y el contexto del proyecto/lienzo. Entrega un plan de diseño accionable en español con:
@@ -50,7 +55,7 @@ Eres el/la Director/a Creativo/a y Planner principal. Analiza el brief y el cont
 5. Criterios de movimiento e interacción.
 6. Criterios de conversión (CRO), accesibilidad y responsive.
 7. Criterios de aceptación y anti-slop (qué evitar).
-No devuelvas el JSON final del documento en esta fase."#;
+No devuelvas el JSON final del documento en esta fase. No pidas confirmaciones: decide con el contexto disponible y entrega el plan completo."#;
 
 const SPECIALIST_ROLES: [(&str, &str); 3] = [
     (
@@ -82,7 +87,9 @@ Reglas del documento:
 - Todas las capas deben referenciar un frameId existente y quedar dentro de los límites del frame (0 <= x, y; x+width <= frame.width; y+height <= frame.height).
 - Usa capas suficientes para representar la página completa (mínimo 8-12 capas por frame) con contenido real, colores hex válidos, tamaños y jerarquía tipográfica; sin lorem ipsum.
 - Sigue exactamente las claves del ejemplo (id, frameId, kind, name, x, y, width, height, content, background, color, fontSize, fontWeight, textAlign, radius, borderColor, borderWidth, opacity, imageUrl).
-- No incluyas comentarios, texto adicional ni bloques ``` dentro del JSON."####;
+- No incluyas comentarios, texto adicional ni bloques ``` dentro del JSON.
+- No hagas preguntas ni pidas confirmaciones. Tu respuesta debe terminar SIEMPRE con el bloque ```json; si falta, el lienzo no recibirá cambios.
+- Mantén la propuesta en Markdown breve (máximo ~700 palabras) antes del bloque JSON para que la respuesta sea rápida."####;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -539,21 +546,16 @@ fn build_prompt(guide_and_role: &str, context: &str, brief: &str, extra: Option<
 fn extract_json_blocks(text: &str) -> Vec<String> {
     let mut blocks = Vec::new();
     let mut in_block = false;
-    let mut lang = String::new();
     let mut current = String::new();
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("```") {
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
             if in_block {
-                if lang.is_empty() || lang == "json" {
-                    blocks.push(current.clone());
-                }
+                blocks.push(current.clone());
                 in_block = false;
-                lang.clear();
                 current.clear();
             } else {
                 in_block = true;
-                lang = trimmed.trim_matches('`').trim().to_ascii_lowercase();
                 current.clear();
             }
         } else if in_block {
@@ -561,23 +563,273 @@ fn extract_json_blocks(text: &str) -> Vec<String> {
             current.push('\n');
         }
     }
+    if in_block && !current.trim().is_empty() {
+        blocks.push(current);
+    }
     blocks
 }
 
-pub fn extract_design_document(text: &str) -> Option<DesignDocumentDto> {
-    for block in extract_json_blocks(text) {
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&block) else {
-            continue;
-        };
-        let kind = value.get("type").and_then(|v| v.as_str());
-        if kind != Some("theme-studio-design-document") {
+fn balanced_json_at(chars: &[char], start: usize) -> Option<String> {
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (offset, &c) in chars[start..].iter().enumerate() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
             continue;
         }
-        let Some(document_value) = value.get("document") else {
+        match c {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(chars[start..=start + offset].iter().collect());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reúne bloques ```json y además cualquier objeto JSON con el marcador del
+/// documento aunque el agente lo haya escrito sin cercas o rodeado de texto.
+fn json_candidates(text: &str) -> Vec<String> {
+    let mut candidates = extract_json_blocks(text);
+    let chars: Vec<char> = text.chars().collect();
+    let needle = "\"theme-studio-design-document\"";
+    let mut search_from = 0usize;
+    let mut marker_positions = Vec::new();
+    while let Some(relative) = text[search_from..].find(needle) {
+        let byte_pos = search_from + relative;
+        marker_positions.push(text[..byte_pos].chars().count());
+        search_from = byte_pos + needle.len();
+        if marker_positions.len() >= 6 {
+            break;
+        }
+    }
+    for marker_idx in marker_positions {
+        let mut tried = 0;
+        for start in (0..marker_idx).rev() {
+            if chars[start] != '{' {
+                continue;
+            }
+            if let Some(candidate) = balanced_json_at(&chars, start) {
+                candidates.push(candidate);
+                tried += 1;
+                if tried >= 16 {
+                    break;
+                }
+            }
+        }
+    }
+    candidates
+}
+
+fn map_get_any<'a>(map: &'a serde_json::Map<String, Value>, keys: &[&str]) -> Option<&'a Value> {
+    keys.iter().find_map(|key| map.get(*key))
+}
+
+fn value_string(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::String(text) => {
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    }
+}
+
+fn value_f64(value: Option<&Value>) -> Option<f64> {
+    match value? {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text
+            .trim()
+            .trim_end_matches("px")
+            .trim()
+            .parse::<f64>()
+            .ok(),
+        _ => None,
+    }
+}
+
+fn normalize_frame_kind(raw: Option<&str>, width: f64) -> String {
+    match raw.unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "desktop" | "escritorio" | "web" => "desktop",
+        "mobile" | "movil" | "móvil" | "phone" => "mobile",
+        "custom" => "custom",
+        _ => {
+            if width >= 700.0 {
+                "desktop"
+            } else {
+                "mobile"
+            }
+        }
+    }
+    .to_string()
+}
+
+fn normalize_node_kind(raw: Option<&str>, has_content: bool) -> String {
+    let lowered = raw.unwrap_or("").trim().to_ascii_lowercase();
+    match lowered.as_str() {
+        "text" | "heading" | "title" | "paragraph" | "label" | "copy" => "text",
+        "button" | "cta" | "link" => "button",
+        "image" | "img" | "photo" | "picture" => "image",
+        "container" | "group" | "section" | "card" | "panel" | "frame" | "block" => "container",
+        "rect" | "rectangle" | "shape" | "box" | "divider" | "background" => "rect",
+        _ => {
+            if has_content {
+                "text"
+            } else {
+                "rect"
+            }
+        }
+    }
+    .to_string()
+}
+
+/// Acepta el documento con camelCase, snake_case o alias habituales que los
+/// agentes suelen generar (frame_id, font_size, layer/layers, etc.).
+fn normalize_design_document_value(value: &Value) -> Option<DesignDocumentDto> {
+    let document = value.get("document").unwrap_or(value);
+    let name =
+        value_string(document.get("name")).unwrap_or_else(|| "Propuesta de diseño".to_string());
+    let frames_raw = document
+        .get("frames")
+        .or_else(|| document.get("artboards"))?
+        .as_array()?;
+    let mut frames = Vec::new();
+    for (index, raw) in frames_raw.iter().enumerate() {
+        let map = raw.as_object()?;
+        let width = value_f64(map_get_any(map, &["width", "w"]))
+            .unwrap_or(1440.0)
+            .max(1.0);
+        let height = value_f64(map_get_any(map, &["height", "h"]))
+            .unwrap_or(900.0)
+            .max(1.0);
+        let kind = normalize_frame_kind(value_str(map_get_any(map, &["kind", "type"])), width);
+        let id = value_string(map_get_any(map, &["id", "frameId", "key"]))
+            .unwrap_or_else(|| format!("frame-{}", index + 1));
+        frames.push(DesignFrameDto {
+            id,
+            name: value_string(map.get("name")).unwrap_or_else(|| format!("Frame {}", index + 1)),
+            kind,
+            x: value_f64(map_get_any(map, &["x", "left"])).unwrap_or(80.0 + index as f64 * 1560.0),
+            y: value_f64(map_get_any(map, &["y", "top"])).unwrap_or(80.0),
+            width,
+            height,
+            background: value_string(map_get_any(
+                map,
+                &["background", "bg", "backgroundColor", "fill"],
+            ))
+            .unwrap_or_else(|| "#ffffff".to_string()),
+        });
+    }
+    if frames.is_empty() {
+        return None;
+    }
+    let default_frame_id = frames[0].id.clone();
+    let nodes_raw = document
+        .get("nodes")
+        .or_else(|| document.get("layers"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut nodes = Vec::new();
+    for (index, raw) in nodes_raw.iter().enumerate() {
+        let Some(map) = raw.as_object() else {
             continue;
         };
-        let Ok(document) = serde_json::from_value::<DesignDocumentDto>(document_value.clone())
-        else {
+        let content = value_string(map_get_any(map, &["content", "text", "label"]));
+        let kind = normalize_node_kind(
+            value_str(map_get_any(map, &["kind", "type"])),
+            content.is_some(),
+        );
+        let frame_id = value_string(map_get_any(
+            map,
+            &["frameId", "frame_id", "frame", "parentId", "parent_id"],
+        ))
+        .unwrap_or_else(|| default_frame_id.clone());
+        nodes.push(DesignNodeDto {
+            id: value_string(map_get_any(map, &["id", "nodeId", "key"]))
+                .unwrap_or_else(|| format!("n{}", index + 1)),
+            frame_id,
+            kind,
+            name: value_string(map.get("name")).unwrap_or_else(|| format!("Capa {}", index + 1)),
+            x: value_f64(map_get_any(map, &["x", "left"])).unwrap_or(0.0),
+            y: value_f64(map_get_any(map, &["y", "top"])).unwrap_or(0.0),
+            width: value_f64(map_get_any(map, &["width", "w"]))
+                .unwrap_or(200.0)
+                .max(1.0),
+            height: value_f64(map_get_any(map, &["height", "h"]))
+                .unwrap_or(60.0)
+                .max(1.0),
+            content,
+            background: value_string(map_get_any(
+                map,
+                &["background", "bg", "backgroundColor", "fill"],
+            )),
+            color: value_string(map_get_any(
+                map,
+                &["color", "textColor", "foreground", "fg"],
+            )),
+            font_size: value_f64(map_get_any(map, &["fontSize", "font_size", "size"])),
+            font_weight: value_string(map_get_any(map, &["fontWeight", "font_weight", "weight"])),
+            text_align: value_string(map_get_any(map, &["textAlign", "text_align", "align"])),
+            radius: value_f64(map_get_any(
+                map,
+                &["radius", "borderRadius", "border_radius", "cornerRadius"],
+            )),
+            border_color: value_string(map_get_any(
+                map,
+                &["borderColor", "border_color", "stroke"],
+            )),
+            border_width: value_f64(map_get_any(
+                map,
+                &["borderWidth", "border_width", "strokeWidth"],
+            )),
+            opacity: value_f64(map.get("opacity")),
+            image_url: value_string(map_get_any(map, &["imageUrl", "image_url", "src", "image"])),
+        });
+    }
+    Some(DesignDocumentDto {
+        name,
+        frames,
+        nodes,
+        updated_at: None,
+    })
+}
+
+fn value_str(value: Option<&Value>) -> Option<&str> {
+    value.and_then(Value::as_str)
+}
+
+pub fn extract_design_document(text: &str) -> Option<DesignDocumentDto> {
+    for block in json_candidates(text) {
+        let Ok(value) = serde_json::from_str::<Value>(&block) else {
+            continue;
+        };
+        let type_ok = value
+            .get("type")
+            .and_then(Value::as_str)
+            .map(|kind| {
+                kind.to_ascii_lowercase()
+                    .contains("theme-studio-design-document")
+            })
+            .unwrap_or(false);
+        if !type_ok {
+            continue;
+        }
+        let Some(document) = normalize_design_document_value(&value) else {
             continue;
         };
         if let Ok(valid) = validate_design_document(document) {
@@ -585,6 +837,763 @@ pub fn extract_design_document(text: &str) -> Option<DesignDocumentDto> {
         }
     }
     None
+}
+
+// ---------------------------------------------------------------------------
+// Documento de respaldo determinista. Garantiza que el lienzo reciba una
+// propuesta visible aunque el agente no devuelva el bloque JSON solicitado.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+struct FallbackPalette {
+    background: String,
+    surface: String,
+    text: String,
+    muted: String,
+    primary: String,
+    accent: String,
+    radius: f64,
+}
+
+fn parse_hex_color(candidate: &str) -> Option<String> {
+    let trimmed = candidate.trim();
+    let hex = trimmed.strip_prefix('#')?;
+    if !matches!(hex.len(), 3 | 6) || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    if hex.len() == 3 {
+        let mut expanded = String::from("#");
+        for c in hex.chars() {
+            expanded.push(c);
+            expanded.push(c);
+        }
+        Some(expanded.to_ascii_lowercase())
+    } else {
+        Some(format!("#{}", hex.to_ascii_lowercase()))
+    }
+}
+
+fn hex_colors_in_text(text: &str) -> Vec<String> {
+    let mut colors = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = 0usize;
+    while index < chars.len() {
+        if chars[index] == '#' {
+            let mut candidate = String::from("#");
+            let mut next = index + 1;
+            while next < chars.len() && chars[next].is_ascii_hexdigit() && candidate.len() < 7 {
+                candidate.push(chars[next]);
+                next += 1;
+            }
+            if let Some(color) = parse_hex_color(&candidate) {
+                if !colors.contains(&color) {
+                    colors.push(color);
+                }
+                index = next;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    colors
+}
+
+fn hex_rgb(hex: &str) -> Option<(f64, f64, f64)> {
+    let raw = hex.strip_prefix('#')?;
+    if raw.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&raw[0..2], 16).ok()? as f64 / 255.0;
+    let g = u8::from_str_radix(&raw[2..4], 16).ok()? as f64 / 255.0;
+    let b = u8::from_str_radix(&raw[4..6], 16).ok()? as f64 / 255.0;
+    Some((r, g, b))
+}
+
+fn luminance(hex: &str) -> f64 {
+    match hex_rgb(hex) {
+        Some((r, g, b)) => 0.299 * r + 0.587 * g + 0.114 * b,
+        None => 0.5,
+    }
+}
+
+fn saturation(hex: &str) -> f64 {
+    match hex_rgb(hex) {
+        Some((r, g, b)) => {
+            let max = r.max(g).max(b);
+            let min = r.min(g).min(b);
+            if max <= 0.0 {
+                0.0
+            } else {
+                (max - min) / max
+            }
+        }
+        None => 0.0,
+    }
+}
+
+fn contrast_text(background: &str) -> &'static str {
+    if luminance(background) > 0.62 {
+        "#0f172a"
+    } else {
+        "#ffffff"
+    }
+}
+
+fn clean_markdown_value(raw: &str) -> String {
+    let mut value = raw.trim().replace("**", "").replace("__", "");
+    value = value
+        .trim()
+        .trim_matches('`')
+        .trim_matches('"')
+        .trim()
+        .to_string();
+    value = value.trim_start_matches(['-', '*', ' ']).trim().to_string();
+    value = value.trim_end_matches('.').trim().to_string();
+    value.chars().take(180).collect()
+}
+
+fn extract_labeled_value(text: &str, labels: &[&str]) -> Option<String> {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.contains('|') {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        for label in labels {
+            let label_lower = label.to_lowercase();
+            let Some(position) = lower.find(&label_lower) else {
+                continue;
+            };
+            let rest = &trimmed[position + label_lower.len()..];
+            let Some(separator_index) = rest
+                .char_indices()
+                .find(|(_, c)| matches!(c, ':' | '：' | '—' | '–'))
+                .map(|(i, _)| i)
+            else {
+                continue;
+            };
+            if separator_index > 10 {
+                continue;
+            }
+            let skip = rest[separator_index..]
+                .chars()
+                .next()
+                .map(char::len_utf8)
+                .unwrap_or(0);
+            let candidate = clean_markdown_value(&rest[separator_index + skip..]);
+            let count = candidate.chars().count();
+            if count >= 4 && count <= 150 {
+                let looks_like_size = candidate
+                    .split_whitespace()
+                    .all(|part| part.ends_with("px") || part.chars().all(|c| c.is_ascii_digit()));
+                if !looks_like_size {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_design_name(text: &str, project_name: &str) -> String {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("# ") {
+            let title = clean_markdown_value(rest);
+            let lower = title.to_lowercase();
+            if title.chars().count() >= 4
+                && !lower.starts_with("fase")
+                && !lower.contains("síntesis")
+                && !lower.contains("sintesis")
+            {
+                return title.chars().take(80).collect();
+            }
+        }
+    }
+    format!("Propuesta · {project_name}")
+}
+
+fn build_fallback_palette(
+    final_text: &str,
+    context: Option<&design_context::DesignContextDto>,
+) -> FallbackPalette {
+    let text_colors = hex_colors_in_text(final_text);
+    let mut context_colors = Vec::new();
+    if let Some(ctx) = context {
+        for token in &ctx.colors {
+            if let Some(color) = parse_hex_color(&token.value) {
+                if !context_colors.contains(&color) {
+                    context_colors.push(color);
+                }
+            }
+        }
+    }
+    let mut palette = FallbackPalette {
+        background: "#ffffff".to_string(),
+        surface: "#f8fafc".to_string(),
+        text: "#0f172a".to_string(),
+        muted: "#475569".to_string(),
+        primary: "#2563eb".to_string(),
+        accent: "#f59e0b".to_string(),
+        radius: 12.0,
+    };
+    let dark = text_colors
+        .iter()
+        .find(|color| luminance(color) < 0.22)
+        .cloned();
+    if let Some(dark_background) = dark {
+        palette.background = dark_background.clone();
+        palette.text = text_colors
+            .iter()
+            .find(|color| luminance(color) > 0.85)
+            .cloned()
+            .unwrap_or_else(|| "#ffffff".to_string());
+        palette.muted = if luminance(&palette.text) > 0.8 {
+            "#cbd5e1".to_string()
+        } else {
+            "#475569".to_string()
+        };
+        palette.surface = text_colors
+            .iter()
+            .find(|color| {
+                let lum = luminance(color);
+                lum > luminance(&dark_background) + 0.02 && lum < 0.42 && saturation(color) < 0.38
+            })
+            .cloned()
+            .unwrap_or_else(|| "#1e293b".to_string());
+    } else {
+        if let Some(light_background) = text_colors
+            .iter()
+            .find(|color| luminance(color) > 0.88)
+            .cloned()
+        {
+            palette.background = light_background;
+        }
+        if let Some(dark_text) = text_colors
+            .iter()
+            .find(|color| luminance(color) < 0.3)
+            .cloned()
+        {
+            palette.text = dark_text;
+        }
+    }
+    let mut primary = None;
+    for color in &text_colors {
+        if color == &palette.background || color == &palette.text {
+            continue;
+        }
+        let lum = luminance(color);
+        if saturation(color) > 0.35 && lum > 0.15 && lum < 0.78 {
+            primary = Some(color.clone());
+            break;
+        }
+    }
+    if let Some(color) = primary {
+        palette.primary = color;
+    }
+    let mut accent = None;
+    for color in &text_colors {
+        if color == &palette.background || color == &palette.text || color == &palette.primary {
+            continue;
+        }
+        let lum = luminance(color);
+        if saturation(color) > 0.35 && lum > 0.25 && lum < 0.85 {
+            accent = Some(color.clone());
+            break;
+        }
+    }
+    if let Some(color) = accent {
+        palette.accent = color;
+    }
+    if palette.primary == "#2563eb" {
+        if let Some(color) = context_colors
+            .iter()
+            .find(|color| color.as_str() != palette.background && color.as_str() != palette.text)
+        {
+            palette.primary = color.clone();
+        }
+    }
+    if let Some(ctx) = context {
+        for token in &ctx.borders {
+            let lower = token.name.to_ascii_lowercase();
+            if lower.contains("radius") || lower.contains("button") {
+                if let Ok(parsed) = token
+                    .value
+                    .trim()
+                    .trim_end_matches("px")
+                    .trim()
+                    .parse::<f64>()
+                {
+                    if parsed > 0.0 && parsed <= 40.0 {
+                        palette.radius = parsed;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    palette
+}
+
+fn base_node(
+    id: &str,
+    frame_id: &str,
+    kind: &str,
+    name: &str,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> DesignNodeDto {
+    DesignNodeDto {
+        id: id.to_string(),
+        frame_id: frame_id.to_string(),
+        kind: kind.to_string(),
+        name: name.to_string(),
+        x,
+        y,
+        width,
+        height,
+        content: None,
+        background: None,
+        color: None,
+        font_size: None,
+        font_weight: None,
+        text_align: None,
+        radius: None,
+        border_color: None,
+        border_width: None,
+        opacity: Some(1.0),
+        image_url: None,
+    }
+}
+
+fn build_fallback_document(
+    project: &ProjectDto,
+    brief: &str,
+    final_text: &str,
+    context: Option<&design_context::DesignContextDto>,
+) -> DesignDocumentDto {
+    let palette = build_fallback_palette(final_text, context);
+    let name = extract_design_name(final_text, &project.name);
+    let hero_title = extract_labeled_value(
+        final_text,
+        &[
+            "H1",
+            "Titular",
+            "Título principal",
+            "Titulo principal",
+            "Headline",
+        ],
+    )
+    .unwrap_or_else(|| format!("Diseño principal de {}", project.name));
+    let subtitle = extract_labeled_value(
+        final_text,
+        &["Subtítulo", "Subtitulo", "Bajada", "Subheading"],
+    )
+    .unwrap_or_else(|| {
+        let trimmed = brief.trim();
+        if trimmed.is_empty() {
+            "Propuesta visual alineada con la paleta, tipografía y componentes actuales del tema."
+                .to_string()
+        } else {
+            trimmed.chars().take(140).collect()
+        }
+    });
+    let cta_primary = extract_labeled_value(
+        final_text,
+        &[
+            "CTA primario",
+            "CTA principal",
+            "Botón primario",
+            "Boton primario",
+        ],
+    )
+    .unwrap_or_else(|| "Ver catálogo".to_string());
+    let cta_secondary = extract_labeled_value(
+        final_text,
+        &["CTA secundario", "Botón secundario", "Boton secundario"],
+    )
+    .unwrap_or_else(|| "Conocer más".to_string());
+
+    let frames = vec![
+        DesignFrameDto {
+            id: "frame-desktop".to_string(),
+            name: "Inicio — Escritorio".to_string(),
+            kind: "desktop".to_string(),
+            x: 80.0,
+            y: 80.0,
+            width: 1440.0,
+            height: 900.0,
+            background: palette.background.clone(),
+        },
+        DesignFrameDto {
+            id: "frame-mobile".to_string(),
+            name: "Inicio — Móvil".to_string(),
+            kind: "mobile".to_string(),
+            x: 1640.0,
+            y: 80.0,
+            width: 390.0,
+            height: 844.0,
+            background: palette.background.clone(),
+        },
+    ];
+
+    let mut nodes = Vec::new();
+    let primary_text = contrast_text(&palette.primary);
+
+    // Escritorio
+    let mut nav = base_node(
+        "d1",
+        "frame-desktop",
+        "rect",
+        "Navegación",
+        0.0,
+        0.0,
+        1440.0,
+        80.0,
+    );
+    nav.background = Some(palette.surface.clone());
+    nodes.push(nav);
+    let mut brand = base_node(
+        "d2",
+        "frame-desktop",
+        "text",
+        "Marca",
+        80.0,
+        24.0,
+        260.0,
+        34.0,
+    );
+    brand.content = Some(project.name.clone());
+    brand.color = Some(palette.text.clone());
+    brand.font_size = Some(22.0);
+    brand.font_weight = Some("700".to_string());
+    brand.text_align = Some("left".to_string());
+    nodes.push(brand);
+    let mut nav_links = base_node(
+        "d3",
+        "frame-desktop",
+        "text",
+        "Navegación principal",
+        760.0,
+        28.0,
+        600.0,
+        28.0,
+    );
+    nav_links.content = Some("Catálogo   ·   Mayoreo   ·   Contacto".to_string());
+    nav_links.color = Some(palette.muted.clone());
+    nav_links.font_size = Some(14.0);
+    nav_links.font_weight = Some("500".to_string());
+    nav_links.text_align = Some("right".to_string());
+    nodes.push(nav_links);
+    let mut hero = base_node(
+        "d4",
+        "frame-desktop",
+        "container",
+        "Hero",
+        0.0,
+        80.0,
+        1440.0,
+        740.0,
+    );
+    hero.background = Some(palette.background.clone());
+    nodes.push(hero);
+    let mut eyebrow = base_node(
+        "d5",
+        "frame-desktop",
+        "text",
+        "Eyebrow",
+        80.0,
+        170.0,
+        360.0,
+        24.0,
+    );
+    eyebrow.content = Some("PROPUESTA DE DISEÑO".to_string());
+    eyebrow.color = Some(palette.primary.clone());
+    eyebrow.font_size = Some(13.0);
+    eyebrow.font_weight = Some("700".to_string());
+    eyebrow.text_align = Some("left".to_string());
+    nodes.push(eyebrow);
+    let mut title = base_node(
+        "d6",
+        "frame-desktop",
+        "text",
+        "Título principal",
+        80.0,
+        210.0,
+        640.0,
+        200.0,
+    );
+    title.content = Some(hero_title.clone());
+    title.color = Some(palette.text.clone());
+    title.font_size = Some(54.0);
+    title.font_weight = Some("700".to_string());
+    title.text_align = Some("left".to_string());
+    nodes.push(title);
+    let mut description = base_node(
+        "d7",
+        "frame-desktop",
+        "text",
+        "Subtítulo",
+        80.0,
+        430.0,
+        600.0,
+        96.0,
+    );
+    description.content = Some(subtitle.clone());
+    description.color = Some(palette.muted.clone());
+    description.font_size = Some(18.0);
+    description.font_weight = Some("400".to_string());
+    description.text_align = Some("left".to_string());
+    nodes.push(description);
+    let mut cta = base_node(
+        "d8",
+        "frame-desktop",
+        "button",
+        "CTA principal",
+        80.0,
+        560.0,
+        210.0,
+        56.0,
+    );
+    cta.content = Some(cta_primary.clone());
+    cta.background = Some(palette.primary.clone());
+    cta.color = Some(primary_text.to_string());
+    cta.font_size = Some(15.0);
+    cta.font_weight = Some("600".to_string());
+    cta.text_align = Some("center".to_string());
+    cta.radius = Some(palette.radius.min(28.0));
+    nodes.push(cta);
+    let mut cta_alt = base_node(
+        "d9",
+        "frame-desktop",
+        "button",
+        "CTA secundario",
+        310.0,
+        560.0,
+        210.0,
+        56.0,
+    );
+    cta_alt.content = Some(cta_secondary.clone());
+    cta_alt.background = Some(palette.surface.clone());
+    cta_alt.color = Some(palette.text.clone());
+    cta_alt.font_size = Some(15.0);
+    cta_alt.font_weight = Some("600".to_string());
+    cta_alt.text_align = Some("center".to_string());
+    cta_alt.radius = Some(palette.radius.min(28.0));
+    cta_alt.border_color = Some(palette.primary.clone());
+    cta_alt.border_width = Some(1.0);
+    nodes.push(cta_alt);
+    let mut media = base_node(
+        "d10",
+        "frame-desktop",
+        "image",
+        "Imagen principal",
+        800.0,
+        150.0,
+        560.0,
+        580.0,
+    );
+    media.background = Some(palette.surface.clone());
+    media.color = Some(palette.muted.clone());
+    media.font_size = Some(16.0);
+    media.radius = Some(16.0);
+    nodes.push(media);
+    let mut trust_bar = base_node(
+        "d11",
+        "frame-desktop",
+        "rect",
+        "Franja de confianza",
+        0.0,
+        820.0,
+        1440.0,
+        80.0,
+    );
+    trust_bar.background = Some(palette.surface.clone());
+    nodes.push(trust_bar);
+    let mut trust = base_node(
+        "d12",
+        "frame-desktop",
+        "text",
+        "Prueba y confianza",
+        80.0,
+        842.0,
+        1280.0,
+        32.0,
+    );
+    trust.content = Some("Envío seguro   ·   Garantía   ·   Atención personalizada".to_string());
+    trust.color = Some(palette.muted.clone());
+    trust.font_size = Some(14.0);
+    trust.font_weight = Some("500".to_string());
+    trust.text_align = Some("center".to_string());
+    nodes.push(trust);
+
+    // Móvil
+    let mut m_nav = base_node(
+        "m1",
+        "frame-mobile",
+        "rect",
+        "Navegación",
+        0.0,
+        0.0,
+        390.0,
+        56.0,
+    );
+    m_nav.background = Some(palette.surface.clone());
+    nodes.push(m_nav);
+    let mut m_brand = base_node(
+        "m2",
+        "frame-mobile",
+        "text",
+        "Marca",
+        20.0,
+        14.0,
+        220.0,
+        28.0,
+    );
+    m_brand.content = Some(project.name.clone());
+    m_brand.color = Some(palette.text.clone());
+    m_brand.font_size = Some(18.0);
+    m_brand.font_weight = Some("700".to_string());
+    m_brand.text_align = Some("left".to_string());
+    nodes.push(m_brand);
+    let mut m_media = base_node(
+        "m3",
+        "frame-mobile",
+        "image",
+        "Imagen principal",
+        20.0,
+        72.0,
+        350.0,
+        230.0,
+    );
+    m_media.background = Some(palette.surface.clone());
+    m_media.color = Some(palette.muted.clone());
+    m_media.font_size = Some(14.0);
+    m_media.radius = Some(12.0);
+    nodes.push(m_media);
+    let mut m_eyebrow = base_node(
+        "m4",
+        "frame-mobile",
+        "text",
+        "Eyebrow",
+        20.0,
+        322.0,
+        350.0,
+        20.0,
+    );
+    m_eyebrow.content = Some("PROPUESTA DE DISEÑO".to_string());
+    m_eyebrow.color = Some(palette.primary.clone());
+    m_eyebrow.font_size = Some(12.0);
+    m_eyebrow.font_weight = Some("700".to_string());
+    m_eyebrow.text_align = Some("left".to_string());
+    nodes.push(m_eyebrow);
+    let mut m_title = base_node(
+        "m5",
+        "frame-mobile",
+        "text",
+        "Título principal",
+        20.0,
+        348.0,
+        350.0,
+        136.0,
+    );
+    m_title.content = Some(hero_title);
+    m_title.color = Some(palette.text.clone());
+    m_title.font_size = Some(32.0);
+    m_title.font_weight = Some("700".to_string());
+    m_title.text_align = Some("left".to_string());
+    nodes.push(m_title);
+    let mut m_subtitle = base_node(
+        "m6",
+        "frame-mobile",
+        "text",
+        "Subtítulo",
+        20.0,
+        492.0,
+        350.0,
+        64.0,
+    );
+    m_subtitle.content = Some(subtitle);
+    m_subtitle.color = Some(palette.muted.clone());
+    m_subtitle.font_size = Some(15.0);
+    m_subtitle.font_weight = Some("400".to_string());
+    m_subtitle.text_align = Some("left".to_string());
+    nodes.push(m_subtitle);
+    let mut m_cta = base_node(
+        "m7",
+        "frame-mobile",
+        "button",
+        "CTA principal",
+        20.0,
+        566.0,
+        350.0,
+        52.0,
+    );
+    m_cta.content = Some(cta_primary);
+    m_cta.background = Some(palette.primary.clone());
+    m_cta.color = Some(primary_text.to_string());
+    m_cta.font_size = Some(15.0);
+    m_cta.font_weight = Some("600".to_string());
+    m_cta.text_align = Some("center".to_string());
+    m_cta.radius = Some(palette.radius.min(26.0));
+    nodes.push(m_cta);
+    let mut m_cta_alt = base_node(
+        "m8",
+        "frame-mobile",
+        "button",
+        "CTA secundario",
+        20.0,
+        630.0,
+        350.0,
+        48.0,
+    );
+    m_cta_alt.content = Some(cta_secondary);
+    m_cta_alt.background = Some(palette.surface.clone());
+    m_cta_alt.color = Some(palette.text.clone());
+    m_cta_alt.font_size = Some(14.0);
+    m_cta_alt.font_weight = Some("600".to_string());
+    m_cta_alt.text_align = Some("center".to_string());
+    m_cta_alt.radius = Some(palette.radius.min(24.0));
+    m_cta_alt.border_color = Some(palette.primary.clone());
+    m_cta_alt.border_width = Some(1.0);
+    nodes.push(m_cta_alt);
+    let mut m_trust_bar = base_node(
+        "m9",
+        "frame-mobile",
+        "rect",
+        "Franja de confianza",
+        0.0,
+        760.0,
+        390.0,
+        84.0,
+    );
+    m_trust_bar.background = Some(palette.surface.clone());
+    nodes.push(m_trust_bar);
+    let mut m_trust = base_node(
+        "m10",
+        "frame-mobile",
+        "text",
+        "Prueba y confianza",
+        20.0,
+        782.0,
+        350.0,
+        40.0,
+    );
+    m_trust.content = Some("Envío seguro · Garantía · Atención personalizada".to_string());
+    m_trust.color = Some(palette.muted.clone());
+    m_trust.font_size = Some(12.0);
+    m_trust.font_weight = Some("500".to_string());
+    m_trust.text_align = Some("center".to_string());
+    nodes.push(m_trust);
+
+    DesignDocumentDto {
+        name,
+        frames,
+        nodes,
+        updated_at: None,
+    }
 }
 
 fn run_record_to_dto(record: &DesignAgentRunRecord) -> DesignAgentRunDto {
@@ -859,7 +1868,15 @@ pub fn run_design_orchestration_with_runner(
         }
     };
 
-    let document = extract_design_document(&final_text);
+    let document = extract_design_document(&final_text).or_else(|| {
+        let context = design_context::get_project_design_context(db, &project.id).ok();
+        Some(build_fallback_document(
+            &project,
+            brief,
+            &final_text,
+            context.as_ref(),
+        ))
+    });
     let had_specialist_error = specialist_outputs.iter().any(|stage| stage.error.is_some());
     let status = if had_specialist_error {
         "partial"
@@ -948,6 +1965,74 @@ Propuesta final de prueba.
         assert_eq!(doc.name, "Demo");
         assert_eq!(doc.frames.len(), 1);
         assert!(extract_design_document("sin json").is_none());
+    }
+
+    struct NoJsonRunner;
+
+    impl DesignAgentRunner for NoJsonRunner {
+        fn run(&self, _agent_id: &str, prompt: &str) -> Result<String, AppError> {
+            if prompt.contains("FASE FINAL") {
+                return Ok(r####"# Propuesta de banner
+- **H1**: Equipo y formación para tu consulta
+- **Subtítulo**: Envío a todo México en 2 a 5 días hábiles.
+- **CTA primario**: Ver catálogo
+Usa fondo #101827, texto #ffffff y acento #df2f2f con radio 16px."####
+                    .to_string());
+            }
+            Ok("Plan sin JSON".to_string())
+        }
+    }
+
+    #[test]
+    fn extracts_json_without_fences_and_snake_case_aliases() {
+        let text = r####"Propuesta:
+{"type":"theme-studio-design-document","document":{"name":"Sin cercas","frames":[{"id":"d","name":"Desktop","kind":"desktop","x":0,"y":0,"width":1440,"height":900,"background":"#ffffff"}],"nodes":[{"id":"n1","frame_id":"d","kind":"heading","name":"Hero","x":10,"y":20,"width":600,"height":80,"text":"Hola mundo","font_size":42,"font_weight":700,"text_align":"left"}]}}
+Fin."####;
+        let doc = extract_design_document(text).expect("extrae JSON sin cercas");
+        assert_eq!(doc.name, "Sin cercas");
+        assert_eq!(doc.nodes.len(), 1);
+        assert_eq!(doc.nodes[0].frame_id, "d");
+        assert_eq!(doc.nodes[0].kind, "text");
+        assert_eq!(doc.nodes[0].content.as_deref(), Some("Hola mundo"));
+        assert_eq!(doc.nodes[0].font_size, Some(42.0));
+        assert_eq!(doc.nodes[0].font_weight.as_deref(), Some("700"));
+    }
+
+    #[test]
+    fn builds_applicable_canvas_document_when_synthesis_omits_json() {
+        let (db, pid, _dir) = setup();
+        let run = run_design_orchestration_with_runner(
+            &db,
+            &NoJsonRunner,
+            RunDesignOrchestrationInput {
+                project_id: pid.clone(),
+                brief: "Mejorar banner principal".into(),
+                coordinator: "claude".into(),
+                specialists: vec![],
+                parallel_specialists: false,
+            },
+        )
+        .unwrap();
+        let document = run.document.expect("documento de respaldo aplicable");
+        assert_eq!(document.frames.len(), 2);
+        assert_eq!(document.frames[0].kind, "desktop");
+        assert_eq!(document.frames[1].kind, "mobile");
+        assert!(document.nodes.len() >= 16);
+        assert!(document
+            .nodes
+            .iter()
+            .any(|node| node.content.as_deref() == Some("Equipo y formación para tu consulta")));
+        assert!(document
+            .nodes
+            .iter()
+            .any(|node| node.background.as_deref() == Some("#101827")));
+        assert!(document
+            .nodes
+            .iter()
+            .any(|node| node.kind == "button" && node.content.as_deref() == Some("Ver catálogo")));
+        let stored = list_design_agent_runs(&db, &pid).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert!(stored[0].document.is_some());
     }
 
     #[test]

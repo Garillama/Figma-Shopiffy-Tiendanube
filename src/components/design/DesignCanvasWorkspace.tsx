@@ -194,14 +194,23 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
     setPan({ x: drag.origPanX + (event.clientX - drag.startX), y: drag.origPanY + (event.clientY - drag.startY) });
   }
 
-  function applyAgentDocument(nextDocument: DesignDocument) {
+  async function applyAgentDocument(nextDocument: DesignDocument) {
     if (!doc) return;
     setPast((items) => [...items.slice(-49), doc]);
     setFuture([]);
     setDoc(nextDocument);
     setSelectedFrameId(nextDocument.frames[0]?.id ?? null);
     setSelectedNodeId(null);
-    setNotice('Propuesta aplicada al lienzo.');
+    setNotice('Propuesta aplicada al lienzo. Guardando...');
+    try {
+      const saved = await saveDesignDocument({ projectId: project.id, document: nextDocument });
+      setDoc(saved);
+      setNotice('Propuesta aplicada y guardada en el lienzo.');
+    } catch (cause) {
+      const message = parseCommandError(cause).message;
+      setError(message);
+      throw new Error(message);
+    }
   }
 
   async function handleSave() {
