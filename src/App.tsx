@@ -22,6 +22,24 @@ export function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<Platform | ''>('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const stored = window.localStorage.getItem('theme-studio-theme');
+      if (stored === 'light' || stored === 'dark') return stored;
+    } catch {
+      // localStorage puede no estar disponible en algunos contextos.
+    }
+    return 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem('theme-studio-theme', theme);
+    } catch {
+      // ignora almacenamiento no disponible
+    }
+  }, [theme]);
 
   const loadProjects = useCallback(async (platform: Platform | '', query: string) => {
     setLoading(true);
@@ -99,6 +117,8 @@ export function App() {
       onSelectSection={setSection}
       projectCount={projects.length}
       hasSelectedProject={Boolean(selectedProject)}
+      theme={theme}
+      onToggleTheme={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
     >
       {section === 'design' && selectedProject ? (
         <DesignCanvasWorkspace

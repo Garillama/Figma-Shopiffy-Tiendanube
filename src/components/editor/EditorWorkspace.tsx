@@ -857,39 +857,39 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Proyectos
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="truncate text-sm font-semibold text-slate-900">{project.name}</h2>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{project.name}</h2>
+              <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                 {PLATFORM_LABELS[project.platform]}
               </span>
               {inspection?.themeVersion && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                   v{inspection.themeVersion}
                 </span>
               )}
             </div>
-            <p className="truncate font-mono text-xs text-slate-500">{project.themePath}</p>
+            <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">{project.themePath}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1">
             <button
               type="button"
               aria-label="Vista escritorio"
               aria-pressed={device === 'desktop'}
               onClick={() => setDevice('desktop')}
-              className={`rounded-md p-1.5 ${device === 'desktop' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}
+              className={`rounded-md p-1.5 ${device === 'desktop' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}
             >
               <Monitor className="h-4 w-4" />
             </button>
@@ -898,7 +898,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               aria-label="Vista móvil"
               aria-pressed={device === 'mobile'}
               onClick={() => setDevice('mobile')}
-              className={`rounded-md p-1.5 ${device === 'mobile' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}
+              className={`rounded-md p-1.5 ${device === 'mobile' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}
             >
               <Smartphone className="h-4 w-4" />
             </button>
@@ -907,7 +907,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             type="button"
             disabled={applying || modelLoading}
             onClick={() => void handleApplyToTheme()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             {applying ? 'Aplicando...' : 'Aplicar al tema'}
@@ -916,7 +916,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             type="button"
             disabled={exporting || modelLoading}
             onClick={() => void handleExportTheme()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 dark:hover:bg-blue-600 disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
             {exporting ? 'Exportando...' : 'Exportar tema'}
@@ -925,7 +925,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             type="button"
             disabled={exportingZip || modelLoading}
             onClick={() => void handleExportZip()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
           >
             <Archive className="h-3.5 w-3.5" />
             {exportingZip ? 'Comprimiendo...' : 'Exportar ZIP'}
@@ -933,7 +933,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           <button
             type="button"
             onClick={() => void onOpenFolder(project.id)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <FolderOpen className="h-3.5 w-3.5" />
             Abrir carpeta
@@ -942,13 +942,13 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_320px] overflow-hidden">
-        <aside className="min-h-0 overflow-y-auto border-r border-slate-200 bg-white p-4" aria-label="Estructura del tema">
-          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <aside className="min-h-0 overflow-y-auto border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4" aria-label="Estructura del tema">
+          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             <Layers className="h-4 w-4" />
             Estructura
           </div>
           {templateOptions.length > 0 && (
-            <label className="mb-3 block text-xs font-medium text-slate-600">
+            <label className="mb-3 block text-xs font-medium text-slate-600 dark:text-slate-400">
               Template / página
               <select
                 aria-label="Template / página"
@@ -958,7 +958,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                   setSelectedId('');
                   setActionNotice(null);
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
+                className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100"
               >
                 {templateOptions.map((template) => (
                   <option key={template.id} value={template.id}>
@@ -969,7 +969,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </label>
           )}
           {inspecting || modelLoading ? (
-            <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
+            <p role="status" className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs text-slate-500 dark:text-slate-400">
               Leyendo tema {PLATFORM_LABELS[project.platform]}...
             </p>
           ) : (
@@ -986,17 +986,17 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                     }}
                     className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
                       active
-                        ? 'border-blue-200 bg-blue-50 text-blue-900'
-                        : 'border-transparent text-slate-700 hover:bg-slate-50'
+                        ? 'border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                        : 'border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span className="flex items-center justify-between gap-2 text-sm font-medium">
                       {section.label}
                       <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                     </span>
-                    <span className="mt-0.5 block text-[11px] text-slate-500">{section.description}</span>
+                    <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">{section.description}</span>
                     {section.schemaValid === false && (
-                      <span className="mt-1 inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                      <span className="mt-1 inline-flex rounded bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-200">
                         Schema inválido
                       </span>
                     )}
@@ -1007,21 +1007,21 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           )}
         </aside>
 
-        <section className="flex min-h-0 flex-col bg-slate-100">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+        <section className="flex min-h-0 flex-col bg-slate-100 dark:bg-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <span className="flex items-center gap-1.5 font-medium">
                 <Store className="h-3.5 w-3.5" />
                 Vista previa del tema
               </span>
               {project.platform === 'shopify' && (
-                <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                <div className="inline-flex rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-0.5">
                   <button
                     type="button"
                     aria-pressed={previewTab === 'store'}
                     onClick={() => setPreviewTab('store')}
                     className={`rounded px-2 py-1 text-[11px] font-medium ${
-                      previewTab === 'store' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                      previewTab === 'store' ? 'bg-slate-900 dark:bg-slate-700 text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     Tienda real
@@ -1031,7 +1031,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                     aria-pressed={previewTab === 'model'}
                     onClick={() => setPreviewTab('model')}
                     className={`rounded px-2 py-1 text-[11px] font-medium ${
-                      previewTab === 'model' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                      previewTab === 'model' ? 'bg-slate-900 dark:bg-slate-700 text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     Modelo
@@ -1056,7 +1056,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </span>
           </div>
           {inspection && !inspection.valid && previewTab === 'model' && (
-            <div role="alert" className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+            <div role="alert" className="flex items-start gap-2 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-100">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <span>La carpeta no parece un tema Shopify válido. Se muestra la vista de ejemplo.</span>
             </div>
@@ -1064,19 +1064,19 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           {previewTab === 'store' && project.platform === 'shopify' ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
               {previewError && (
-                <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <p role="alert" className="mb-3 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
                   {previewError}
                 </p>
               )}
               {previewState?.running && previewState.ready && previewState.url ? (
                 <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-600 dark:text-slate-400">
                     <span className="truncate font-mono">{previewState.url}</span>
                     <div className="flex shrink-0 gap-2">
                       <button
                         type="button"
                         onClick={() => setPreviewFrameKey((key) => key + 1)}
-                        className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                       >
                         Recargar
                       </button>
@@ -1084,7 +1084,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                         type="button"
                         disabled={previewBusy}
                         onClick={() => void handleStopStorefrontPreview()}
-                        className="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        className="rounded border border-red-200 dark:border-red-900 px-2 py-1 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
                       >
                         Detener preview
                       </button>
@@ -1095,15 +1095,15 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                     title="Tienda Shopify real"
                     src={previewState.url}
                     sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
-                    className={`mx-auto h-full min-h-[640px] rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${
+                    className={`mx-auto h-full min-h-[640px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all ${
                       device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
                     }`}
                   />
                 </div>
               ) : previewState?.running ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-                  <p role="status" className="font-medium text-slate-900">Iniciando Shopify theme dev...</p>
-                  <p className="max-w-md text-xs text-slate-500">
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-600 dark:text-slate-400">
+                  <p role="status" className="font-medium text-slate-900 dark:text-slate-100">Iniciando Shopify theme dev...</p>
+                  <p className="max-w-md text-xs text-slate-500 dark:text-slate-400">
                     Subiendo el tema a un tema de desarrollo y esperando el servidor local en el puerto {previewState.port}.
                     Esto puede tardar unos segundos.
                   </p>
@@ -1111,7 +1111,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                     type="button"
                     disabled={previewBusy}
                     onClick={() => void handleStopStorefrontPreview()}
-                    className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="rounded-lg border border-red-200 dark:border-red-900 px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
                   >
                     Detener
                   </button>
@@ -1119,51 +1119,51 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               ) : (
                 <form
                   onSubmit={handleStartStorefrontPreview}
-                  className="mx-auto w-full max-w-lg space-y-4 rounded-xl border border-slate-200 bg-white p-6 text-sm shadow-sm"
+                  className="mx-auto w-full max-w-lg space-y-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-sm shadow-sm"
                 >
                   <div>
-                    <h3 className="font-semibold text-slate-900">Conectar tienda Shopify real</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                    <h3 className="font-semibold text-slate-900 dark:text-slate-100">Conectar tienda Shopify real</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       Usa Shopify CLI (<code>shopify theme dev</code>) para renderizar el tema real dentro de la app.
                       Se trabaja sobre un tema de desarrollo; tu tema live no se modifica.
                     </p>
                   </div>
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Tienda Shopify
                     <input
                       aria-label="Tienda Shopify"
                       value={storeDraft}
                       onChange={(event) => setStoreDraft(event.target.value)}
                       placeholder="ahkimpech.myshopify.com"
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                     />
                   </label>
                   <div className="grid grid-cols-2 gap-3">
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       Theme ID (opcional)
                       <input
                         aria-label="Theme ID"
                         value={themeIdDraft}
                         onChange={(event) => setThemeIdDraft(event.target.value)}
                         placeholder="Vacío = tema de desarrollo"
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                        className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                       />
                     </label>
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                       Puerto local
                       <input
                         aria-label="Puerto local"
                         value={portDraft}
                         inputMode="numeric"
                         onChange={(event) => setPortDraft(event.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                        className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                       />
                     </label>
                   </div>
                   <button
                     type="submit"
                     disabled={previewBusy || previewLoading}
-                    className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 dark:hover:bg-blue-600 disabled:opacity-50"
                   >
                     {previewBusy ? 'Iniciando...' : previewLoading ? 'Cargando...' : 'Iniciar tienda real'}
                   </button>
@@ -1176,7 +1176,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 title="Vista previa del tema"
                 sandbox=""
                 srcDoc={previewHtml}
-                className={`h-full min-h-[560px] rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${
+                className={`h-full min-h-[560px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all ${
                   device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
                 }`}
               />
@@ -1184,33 +1184,33 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           )}
         </section>
 
-        <aside className="min-h-0 overflow-y-auto border-l border-slate-200 bg-white p-4" aria-label="Propiedades">
-          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <aside className="min-h-0 overflow-y-auto border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4" aria-label="Propiedades">
+          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             <Palette className="h-4 w-4" />
             Propiedades
           </div>
           <div className="space-y-4 text-sm">
             {inspectionError && (
-              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <p role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
                 {inspectionError}
               </p>
             )}
             {modelError && (
-              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <p role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
                 {modelError}
               </p>
             )}
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p className="text-xs font-medium text-slate-500">Sección seleccionada</p>
-              <h3 className="mt-1 font-semibold text-slate-900">{selected.label}</h3>
-              <p className="mt-1 break-all text-xs text-slate-600">{selected.description}</p>
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Sección seleccionada</p>
+              <h3 className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{selected.label}</h3>
+              <p className="mt-1 break-all text-xs text-slate-600 dark:text-slate-400">{selected.description}</p>
               {typeof selected.settingsCount === 'number' && (
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                  <span className="rounded bg-white px-2 py-0.5 ring-1 ring-slate-200">
+                  <span className="rounded bg-white dark:bg-slate-900 px-2 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
                     {selected.settingsCount} ajustes
                   </span>
-                  <span className="rounded bg-white px-2 py-0.5 ring-1 ring-slate-200">
+                  <span className="rounded bg-white dark:bg-slate-900 px-2 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
                     {selected.blocksCount ?? 0} bloques
                   </span>
                 </div>
@@ -1218,17 +1218,17 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </div>
 
             {selectedModel && sectionDraft ? (
-              <form onSubmit={handleSaveSection} className="space-y-3 rounded-xl border border-slate-200 p-3">
-                <label className="block text-xs font-medium text-slate-700">
+              <form onSubmit={handleSaveSection} className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Nombre de la sección
                   <input
                     aria-label="Nombre de la sección"
                     value={sectionDraft.name}
                     onChange={(event) => setSectionDraft({ ...sectionDraft, name: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                    className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                   />
                 </label>
-                <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                   <input
                     type="checkbox"
                     checked={sectionDraft.enabled}
@@ -1236,61 +1236,61 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                   />
                   Sección visible
                 </label>
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Título
                   <input
                     aria-label="Título de la sección"
                     value={sectionDraft.heading}
                     onChange={(event) => setSectionDraft({ ...sectionDraft, heading: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                    className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                   />
                 </label>
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Subtítulo
                   <textarea
                     aria-label="Subtítulo de la sección"
                     rows={2}
                     value={sectionDraft.subheading}
                     onChange={(event) => setSectionDraft({ ...sectionDraft, subheading: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                    className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                   />
                 </label>
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Texto del botón
                   <input
                     aria-label="Texto del botón"
                     value={sectionDraft.buttonLabel}
                     onChange={(event) => setSectionDraft({ ...sectionDraft, buttonLabel: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                    className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                   />
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Fondo
                     <input
                       aria-label="Color de fondo"
                       value={sectionDraft.backgroundColor}
                       onChange={(event) => setSectionDraft({ ...sectionDraft, backgroundColor: event.target.value })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-mono text-xs text-slate-900 dark:text-slate-100"
                     />
                   </label>
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Texto
                     <input
                       aria-label="Color de texto"
                       value={sectionDraft.textColor}
                       onChange={(event) => setSectionDraft({ ...sectionDraft, textColor: event.target.value })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-mono text-xs text-slate-900 dark:text-slate-100"
                     />
                   </label>
                 </div>
-                <p className="text-[11px] leading-relaxed text-slate-500">
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                   Los campos vacíos no sobrescriben el tema. Al guardar, los cambios se aplican a la plantilla activa.
                 </p>
                 <button
                   type="submit"
                   disabled={savingSection}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 dark:hover:bg-blue-600 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
                   {savingSection ? 'Guardando...' : 'Guardar sección'}
@@ -1298,10 +1298,10 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               </form>
             ) : selected.blocks.length > 0 ? (
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Bloques</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Bloques</p>
                 <ul className="space-y-1.5">
                   {selected.blocks.map((block, index) => (
-                    <li key={`${block}-${index}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700">
+                    <li key={`${block}-${index}`} className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
                       {block}
                     </li>
                   ))}
@@ -1310,13 +1310,13 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             ) : null}
 
             {actionNotice && (
-              <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-700">
+              <p role="status" className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                 {actionNotice}
               </p>
             )}
 
             {exportResult && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-xs text-emerald-900 dark:text-emerald-100">
                 <p className="font-semibold">Tema exportado</p>
                 <p className="mt-1 font-mono break-all">{exportResult.outputPath}</p>
                 <p className="mt-1">
@@ -1326,7 +1326,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                   <p className="mt-1 font-mono break-all">Tokens: {exportResult.tokensCssPath}</p>
                 )}
                 {exportResult.warnings.length > 0 && (
-                  <ul className="mt-1 list-inside list-disc text-amber-900">
+                  <ul className="mt-1 list-inside list-disc text-amber-900 dark:text-amber-100">
                     {exportResult.warnings.map((warning, index) => (
                       <li key={`${warning}-${index}`}>{warning}</li>
                     ))}
@@ -1336,10 +1336,10 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             )}
 
             {model && model.tokens.length > 0 && (
-              <form onSubmit={handleSaveTokens} className="space-y-2 rounded-xl border border-slate-200 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tokens de diseño</p>
+              <form onSubmit={handleSaveTokens} className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Tokens de diseño</p>
                 {model.tokens.map((token) => (
-                  <label key={token.id} className="flex items-center gap-2 text-xs text-slate-700">
+                  <label key={token.id} className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                     <span className="w-20 shrink-0 font-medium">{token.name}</span>
                     <input
                       aria-label={`Valor de ${token.name}`}
@@ -1347,22 +1347,22 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                       onChange={(event) =>
                         setTokenDrafts((prev) => ({ ...prev, [token.id]: event.target.value }))
                       }
-                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-mono text-xs text-slate-900 dark:text-slate-100"
                     />
                   </label>
                 ))}
                 <button
                   type="submit"
                   disabled={savingTokens}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
                 >
                   {savingTokens ? 'Guardando tokens...' : 'Guardar tokens'}
                 </button>
               </form>
             )}
 
-            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Publicación
               </div>
@@ -1370,20 +1370,20 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 type="button"
                 disabled={validatingPublish}
                 onClick={() => void handleValidatePublish()}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
               >
                 {validatingPublish ? 'Validando...' : 'Validar publicación'}
               </button>
               {publishReadiness && (
-                <div role="status" className="space-y-1 rounded-lg bg-slate-50 p-2 text-xs">
-                  <p className={publishReadiness.ready ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-800'}>
+                <div role="status" className="space-y-1 rounded-lg bg-slate-50 dark:bg-slate-950 p-2 text-xs">
+                  <p className={publishReadiness.ready ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'font-semibold text-amber-800 dark:text-amber-200'}>
                     {publishReadiness.ready ? 'Listo para publicar' : 'Requiere ajustes'}
                   </p>
                   <ul className="space-y-1">
                     {publishReadiness.checks.map((item) => (
-                      <li key={item.id} className={item.passed ? 'text-slate-700' : 'text-red-700'}>
+                      <li key={item.id} className={item.passed ? 'text-slate-700 dark:text-slate-300' : 'text-red-700 dark:text-red-300'}>
                         {item.passed ? '✓' : '✗'} {item.label}
-                        {item.detail ? <span className="block text-[11px] text-slate-500">{item.detail}</span> : null}
+                        {item.detail ? <span className="block text-[11px] text-slate-500 dark:text-slate-400">{item.detail}</span> : null}
                       </li>
                     ))}
                   </ul>
@@ -1391,8 +1391,8 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               )}
             </div>
 
-            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <History className="h-3.5 w-3.5" />
                 Versiones
               </div>
@@ -1402,26 +1402,26 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                   value={versionLabel}
                   onChange={(event) => setVersionLabel(event.target.value)}
                   placeholder="Ej. Antes de cambiar hero"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="submit"
                   disabled={savingVersion}
-                  className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="shrink-0 rounded-lg bg-slate-900 dark:bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-50"
                 >
                   {savingVersion ? 'Guardando...' : 'Guardar versión'}
                 </button>
               </form>
               {versions.length === 0 ? (
-                <p className="text-xs text-slate-500">Sin versiones guardadas.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Sin versiones guardadas.</p>
               ) : (
                 <ul className="space-y-1.5">
                   {versions.map((version) => (
-                    <li key={version.id} className="rounded-lg border border-slate-200 p-2 text-xs">
+                    <li key={version.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-2 text-xs">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900">{version.label}</p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">{version.label}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             {new Date(version.createdAt).toLocaleString('es-MX')} · {version.sectionsCount} secciones · {version.tokensCount} tokens
                           </p>
                         </div>
@@ -1430,7 +1430,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                           aria-label={`Restaurar ${version.label}`}
                           disabled={restoringVersionId === version.id}
                           onClick={() => void handleRestoreVersion(version.id)}
-                          className="shrink-0 rounded border border-slate-300 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          className="shrink-0 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
                         >
                           {restoringVersionId === version.id ? '...' : 'Restaurar'}
                         </button>
@@ -1441,19 +1441,19 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               )}
             </div>
 
-            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <Files className="h-3.5 w-3.5" />
                 Assets ({assets.length})
               </div>
               {assets.length === 0 ? (
-                <p className="text-xs text-slate-500">Sin assets locales detectados.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Sin assets locales detectados.</p>
               ) : (
                 <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
                   {assets.map((asset) => (
-                    <li key={asset.path} title={asset.path} className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2 py-1">
-                      <span className="truncate font-mono text-[11px] text-slate-700">{asset.name}</span>
-                      <span className="shrink-0 text-[10px] text-slate-500">{asset.kind} · {formatBytes(asset.sizeBytes)}</span>
+                    <li key={asset.path} title={asset.path} className="flex items-center justify-between gap-2 rounded bg-slate-50 dark:bg-slate-950 px-2 py-1">
+                      <span className="truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">{asset.name}</span>
+                      <span className="shrink-0 text-[10px] text-slate-500 dark:text-slate-400">{asset.kind} · {formatBytes(asset.sizeBytes)}</span>
                     </li>
                   ))}
                 </ul>
@@ -1461,7 +1461,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </div>
 
             {applyResult && (
-              <div role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+              <div role="status" className="rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/40 p-3 text-xs text-sky-900 dark:text-sky-100">
                 <p className="font-semibold">Cambios aplicados al tema</p>
                 {applyResult.templatePath && (
                   <p className="mt-1 break-all font-mono">{applyResult.templatePath}</p>
@@ -1478,37 +1478,37 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             )}
 
             {inspection && (
-              <div className="rounded-xl border border-slate-200 p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <FileCode2 className="h-3.5 w-3.5" />
                   Tema {PLATFORM_LABELS[project.platform]}
                 </div>
-                <p className="text-sm font-semibold text-slate-900">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {inspection.themeName ?? project.name}
                 </p>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {inspection.themeAuthor ?? (inspection.mode ? `Modo ${inspection.mode}` : 'Autor no especificado')}
                 </p>
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-lg bg-slate-50 p-2">
-                    <dt className="text-slate-500">Layouts</dt>
-                    <dd className="font-semibold text-slate-900">{inspection.layouts.length}</dd>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Layouts</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-slate-100">{inspection.layouts.length}</dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-2">
-                    <dt className="text-slate-500">Templates</dt>
-                    <dd className="font-semibold text-slate-900">{inspection.templates.length}</dd>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Templates</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-slate-100">{inspection.templates.length}</dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-2">
-                    <dt className="text-slate-500">Snippets</dt>
-                    <dd className="font-semibold text-slate-900">{inspection.snippetsCount}</dd>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Snippets</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-slate-100">{inspection.snippetsCount}</dd>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-2">
-                    <dt className="text-slate-500">Assets</dt>
-                    <dd className="font-semibold text-slate-900">{inspection.assetsCount}</dd>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Assets</dt>
+                    <dd className="font-semibold text-slate-900 dark:text-slate-100">{inspection.assetsCount}</dd>
                   </div>
                 </dl>
                 {inspection.templates.length > 0 && (
-                  <p className="mt-3 text-[11px] text-slate-500">
+                  <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
                     Templates: {inspection.templates.map((template) => `${template.id}.${template.kind}`).join(', ')}
                   </p>
                 )}
@@ -1516,7 +1516,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             )}
 
             {warnings.length > 0 && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-100">
                 <p className="mb-1 font-semibold">Advertencias del tema</p>
                 <ul className="list-inside list-disc space-y-1">
                   {warnings.map((warning, index) => (

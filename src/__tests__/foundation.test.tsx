@@ -240,6 +240,12 @@ const inspection: ShopifyThemeInspectionDto = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  try {
+    window.localStorage.clear();
+  } catch {
+    // jsdom puede no exponer localStorage
+  }
+  document.documentElement.classList.remove('dark');
   vi.mocked(tauri.listProjects).mockResolvedValue([project]);
   vi.mocked(tauri.createProject).mockResolvedValue(project);
   vi.mocked(tauri.updateProject).mockResolvedValue(project);
@@ -688,6 +694,22 @@ describe('Fundación del editor', () => {
     expect(screen.getByText('Advertencias del tema')).toBeVisible();
     expect(screen.getByText('No se encontró layout/theme.liquid; no parece un tema Shopify válido.')).toBeVisible();
     expect(screen.getAllByText('Hero principal').length).toBeGreaterThan(0);
+  });
+
+  it('permite cambiar entre tema oscuro y claro', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    expect(document.documentElement).toHaveClass('dark');
+    const toggle = screen.getByRole('button', { name: 'Cambiar a modo claro' });
+    expect(toggle).toHaveTextContent('Modo oscuro');
+
+    await user.click(toggle);
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(screen.getByRole('button', { name: 'Cambiar a modo oscuro' })).toHaveTextContent('Modo claro');
+
+    await user.click(screen.getByRole('button', { name: 'Cambiar a modo oscuro' }));
+    expect(document.documentElement).toHaveClass('dark');
   });
 
   it('confirma y elimina un proyecto local sin tocar archivos', async () => {

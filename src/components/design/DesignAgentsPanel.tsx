@@ -110,20 +110,20 @@ export function DesignAgentsPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 dark:bg-black/60">
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Orquestación de diseño IA"
-        className="flex h-full w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl"
+        className="flex h-full w-full max-w-3xl flex-col overflow-hidden bg-white dark:bg-slate-900 shadow-2xl"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+        <header className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-5 py-4">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-              <Sparkles className="h-4 w-4 text-blue-600" />
+            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               Orquestación de diseño IA
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Planner → especialistas en paralelo → síntesis. Todos reciben el contexto del proyecto, del lienzo y la guía de diseño.
             </p>
           </div>
@@ -131,7 +131,7 @@ export function DesignAgentsPanel({
             type="button"
             onClick={onClose}
             aria-label="Cerrar agentes"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-5 w-5" />
           </button>
@@ -139,19 +139,19 @@ export function DesignAgentsPanel({
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {error && (
-            <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+            <p role="alert" className="mb-4 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
               {error}
             </p>
           )}
 
           {loading ? (
-            <p role="status" className="text-sm text-slate-500">Detectando agentes disponibles...</p>
+            <p role="status" className="text-sm text-slate-500 dark:text-slate-400">Detectando agentes disponibles...</p>
           ) : (
             <div className="space-y-5">
-              <section className="rounded-xl border border-slate-200 p-4">
+              <section className="rounded-xl border border-slate-200 dark:border-slate-800 p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">Equipo de diseño</h3>
-                  <span className="text-[11px] text-slate-500">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Equipo de diseño</h3>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Contexto actual: {currentDocument?.frames.length ?? 0} frames · {currentDocument?.nodes.length ?? 0} capas
                   </span>
                 </div>
@@ -160,32 +160,32 @@ export function DesignAgentsPanel({
                     <div
                       key={agent.id}
                       className={`rounded-lg border p-3 text-xs ${
-                        agent.available ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50 opacity-60'
+                        agent.available ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 opacity-60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">{agent.name}</span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">{agent.name}</span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            agent.available ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                            agent.available ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
                           }`}
                         >
                           {agent.available ? 'Disponible' : 'No instalado'}
                         </span>
                       </div>
-                      <p className="mt-1 text-slate-500">{agent.description}</p>
-                      {agent.model && <p className="mt-1 font-mono text-[10px] text-slate-500">{agent.model}</p>}
+                      <p className="mt-1 text-slate-500 dark:text-slate-400">{agent.description}</p>
+                      {agent.model && <p className="mt-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">{agent.model}</p>}
                     </div>
                   ))}
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Agente coordinador (Planner)
                     <select
                       aria-label="Agente coordinador"
                       value={coordinator}
                       onChange={(event) => changeCoordinator(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900"
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                     >
                       {agents.map((agent) => (
                         <option key={agent.id} value={agent.id} disabled={!agent.available}>
@@ -194,11 +194,11 @@ export function DesignAgentsPanel({
                       ))}
                     </select>
                   </label>
-                  <div className="text-xs font-medium text-slate-700">
+                  <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
                     Especialistas
                     <div className="mt-2 flex flex-wrap gap-3">
                       {agents.map((agent) => (
-                        <label key={agent.id} className="flex items-center gap-1.5 font-normal text-slate-700">
+                        <label key={agent.id} className="flex items-center gap-1.5 font-normal text-slate-700 dark:text-slate-300">
                           <input
                             type="checkbox"
                             checked={specialists.includes(agent.id)}
@@ -213,8 +213,8 @@ export function DesignAgentsPanel({
                 </div>
               </section>
 
-              <form onSubmit={handleRun} className="space-y-3 rounded-xl border border-slate-200 p-4">
-                <label className="block text-sm font-semibold text-slate-900">
+              <form onSubmit={handleRun} className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+                <label className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Brief de diseño
                   <textarea
                     aria-label="Brief de diseño"
@@ -222,17 +222,17 @@ export function DesignAgentsPanel({
                     value={brief}
                     onChange={(event) => setBrief(event.target.value)}
                     placeholder="Ej. Rediseña la home para una marca premium de ortodoncia: hero con propuesta de valor, catálogo, confianza, CTA de agendar. Desktop y móvil."
-                    className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                    className="mt-2 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-normal text-slate-900 dark:text-slate-100"
                   />
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     El coordinador planifica y sintetiza; hasta 3 especialistas trabajan en paralelo.
                   </p>
                   <button
                     type="submit"
                     disabled={running}
-                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 dark:hover:bg-blue-600 disabled:opacity-50"
                   >
                     <Sparkles className="h-4 w-4" />
                     {running ? 'Orquestando diseño...' : 'Orquestar diseño'}
@@ -241,39 +241,39 @@ export function DesignAgentsPanel({
               </form>
 
               {selectedRun && (
-                <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <section className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-semibold text-slate-900">Resultado de la orquestación</h3>
-                      <p className="text-[11px] text-slate-500">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Resultado de la orquestación</h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         {new Date(selectedRun.createdAt).toLocaleString('es-MX')} · Coordinador: {agentLabel(agents, selectedRun.coordinator)}
                       </p>
                     </div>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         selectedRun.status === 'succeeded'
-                          ? 'bg-emerald-50 text-emerald-700'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                           : selectedRun.status === 'partial'
-                            ? 'bg-amber-50 text-amber-800'
-                            : 'bg-red-50 text-red-700'
+                            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+                            : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
                       }`}
                     >
                       {selectedRun.status === 'succeeded' ? 'Completado' : selectedRun.status === 'partial' ? 'Parcial' : 'Falló'}
                     </span>
                   </div>
 
-                  <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+                  <p className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs text-slate-700 dark:text-slate-300">
                     <strong>Brief:</strong> {selectedRun.brief}
                   </p>
 
                   <div className="space-y-2">
                     {selectedRun.stages.map((stage, index) => (
-                      <details key={`${stage.role}-${index}`} className="rounded-lg border border-slate-200 p-2.5 text-xs">
-                        <summary className="cursor-pointer font-medium text-slate-800">
+                      <details key={`${stage.role}-${index}`} className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 text-xs">
+                        <summary className="cursor-pointer font-medium text-slate-800 dark:text-slate-200">
                           {stage.role} · {agentLabel(agents, stage.agent)}
-                          {stage.error && <span className="ml-2 text-red-600">Error</span>}
+                          {stage.error && <span className="ml-2 text-red-600 dark:text-red-400">Error</span>}
                         </summary>
-                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-700">
+                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
                           {stage.output ?? stage.error ?? '(sin salida)'}
                         </pre>
                       </details>
@@ -282,15 +282,15 @@ export function DesignAgentsPanel({
 
                   {selectedRun.resultMarkdown && (
                     <div>
-                      <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Propuesta final</h4>
-                      <pre className="max-h-96 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 whitespace-pre-wrap text-xs leading-relaxed text-slate-800">
+                      <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Propuesta final</h4>
+                      <pre className="max-h-96 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 whitespace-pre-wrap text-xs leading-relaxed text-slate-800 dark:text-slate-200">
                         {selectedRun.resultMarkdown}
                       </pre>
                     </div>
                   )}
 
                   {selectedRun.error && (
-                    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <p role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
                       {selectedRun.error}
                     </p>
                   )}
@@ -304,13 +304,13 @@ export function DesignAgentsPanel({
                       >
                         Aplicar propuesta al lienzo
                       </button>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         {selectedRun.document.frames.length} frames · {selectedRun.document.nodes.length} capas
                       </span>
                     </div>
                   )}
                   {appliedNotice && (
-                    <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-700">
+                    <p role="status" className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 p-2 text-xs text-emerald-700 dark:text-emerald-300">
                       {appliedNotice}
                     </p>
                   )}
@@ -318,8 +318,8 @@ export function DesignAgentsPanel({
               )}
 
               {runs.length > 0 && (
-                <section className="rounded-xl border border-slate-200 p-4">
-                  <h3 className="mb-2 text-sm font-semibold text-slate-900">Historial</h3>
+                <section className="rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+                  <h3 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">Historial</h3>
                   <ul className="space-y-1.5">
                     {runs.map((run) => (
                       <li key={run.id}>
@@ -331,12 +331,12 @@ export function DesignAgentsPanel({
                           }}
                           className={`w-full rounded-lg border px-3 py-2 text-left text-xs ${
                             selectedRun?.id === run.id
-                              ? 'border-blue-200 bg-blue-50 text-blue-900'
-                              : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                              ? 'border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                              : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                           }`}
                         >
                           <span className="block truncate font-medium">{run.brief}</span>
-                          <span className="text-[10px] text-slate-500">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
                             {new Date(run.createdAt).toLocaleString('es-MX')} · {run.status}
                           </span>
                         </button>
