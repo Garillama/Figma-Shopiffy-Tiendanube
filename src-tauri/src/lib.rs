@@ -25,6 +25,7 @@ pub fn run() {
             commands::projects::update_project,
             commands::projects::delete_project,
             commands::projects::open_project_folder,
+            commands::shopify::inspect_shopify_theme,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Theme Studio");

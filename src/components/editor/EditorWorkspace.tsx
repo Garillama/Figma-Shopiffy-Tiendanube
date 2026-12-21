@@ -1,16 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
+  FileCode2,
   FolderOpen,
   Layers,
   Monitor,
   Palette,
   Smartphone,
   Store,
+  TriangleAlert,
 } from 'lucide-react';
 
+import { inspectShopifyTheme } from '../../lib/shopify-ipc';
+import { parseCommandError } from '../../lib/tauri';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
+import type { ShopifyThemeInspectionDto } from '../../types/shopify';
 
 interface EditorWorkspaceProps {
   project: ProjectDto;
@@ -23,6 +28,9 @@ interface SectionItem {
   label: string;
   description: string;
   blocks: string[];
+  schemaValid?: boolean;
+  settingsCount?: number;
+  blocksCount?: number;
 }
 
 const SECTIONS: SectionItem[] = [
@@ -125,14 +133,69 @@ function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): strin
 </html>`;
 }
 
+function sectionsFromInspection(inspection: ShopifyThemeInspectionDto): SectionItem[] {
+  return inspection.sections.map((section) => ({
+    id: section.id,
+    label: section.name,
+    description: `${section.path}${section.schemaValid ? '' : ' · schema inválido'}`,
+    blocks: [],
+    schemaValid: section.schemaValid,
+    settingsCount: section.settingsCount,
+    blocksCount: section.blocksCount,
+  }));
+}
+
 export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspaceProps) {
   const [selectedId, setSelectedId] = useState('hero');
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
-  const selected = SECTIONS.find((section) => section.id === selectedId) ?? SECTIONS[0];
+  const [inspection, setInspection] = useState<ShopifyThemeInspectionDto | null>(null);
+  const [inspecting, setInspecting] = useState(project.platform === 'shopify');
+  const [inspectionError, setInspectionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (project.platform !== 'shopify') {
+      setInspection(null);
+      setInspecting(false);
+      setInspectionError(null);
+      setSelectedId('hero');
+      return;
+    }
+    let cancelled = false;
+    setInspecting(true);
+    setInspectionError(null);
+    inspectShopifyTheme(project.id)
+      .then((result) => {
+        if (cancelled) return;
+        setInspection(result);
+        if (result.sections.length > 0) {
+          setSelectedId((current) =>
+            result.sections.some((section) => section.id === current)
+              ? current
+              : result.sections[0].id
+          );
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setInspection(null);
+        setInspectionError(parseCommandError(error).message);
+      })
+      .finally(() => {
+        if (!cancelled) setInspecting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, project.platform]);
+
+  const realSections = inspection ? sectionsFromInspection(inspection) : [];
+  const sections = realSections.length > 0 ? realSections : SECTIONS;
+  const selected = sections.find((section) => section.id === selectedId) ?? sections[0];
   const previewHtml = useMemo(
-    () => buildPreviewHtml(project, selectedId),
-    [project, selectedId]
+    () => buildPreviewHtml(project, selected.id),
+    [project, selected.id]
   );
+  const warnings = inspection?.warnings ?? [];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -152,6 +215,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                 {PLATFORM_LABELS[project.platform]}
               </span>
+              {inspection?.themeVersion && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                  v{inspection.themeVersion}
+                </span>
+              )}
             </div>
             <p className="truncate font-mono text-xs text-slate-500">{project.themePath}</p>
           </div>
@@ -188,35 +256,46 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_290px] overflow-hidden">
+      <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_310px] overflow-hidden">
         <aside className="min-h-0 overflow-y-auto border-r border-slate-200 bg-white p-4" aria-label="Estructura del tema">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <Layers className="h-4 w-4" />
             Estructura
           </div>
-          <div className="space-y-1.5">
-            {SECTIONS.map((section) => {
-              const active = section.id === selectedId;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  onClick={() => setSelectedId(section.id)}
-                  className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
-                    active
-                      ? 'border-blue-200 bg-blue-50 text-blue-900'
-                      : 'border-transparent text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex items-center justify-between gap-2 text-sm font-medium">
-                    {section.label}
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-slate-500">{section.description}</span>
-                </button>
-              );
-            })}
-          </div>
+          {inspecting ? (
+            <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
+              Leyendo tema Shopify...
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {sections.map((section) => {
+                const active = section.id === selected.id;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    onClick={() => setSelectedId(section.id)}
+                    className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
+                      active
+                        ? 'border-blue-200 bg-blue-50 text-blue-900'
+                        : 'border-transparent text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between gap-2 text-sm font-medium">
+                      {section.label}
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-slate-500">{section.description}</span>
+                    {section.schemaValid === false && (
+                      <span className="mt-1 inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                        Schema inválido
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </aside>
 
         <section className="flex min-h-0 flex-col bg-slate-100">
@@ -227,6 +306,12 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </span>
             <span>{device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox</span>
           </div>
+          {inspection && !inspection.valid && (
+            <div role="alert" className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>La carpeta no parece un tema Shopify válido. Se muestra la vista de ejemplo.</span>
+            </div>
+          )}
           <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
             <iframe
               title="Vista previa del tema"
@@ -245,22 +330,89 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             Propiedades
           </div>
           <div className="space-y-4 text-sm">
+            {inspectionError && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {inspectionError}
+              </p>
+            )}
+
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-medium text-slate-500">Sección seleccionada</p>
               <h3 className="mt-1 font-semibold text-slate-900">{selected.label}</h3>
-              <p className="mt-1 text-xs text-slate-600">{selected.description}</p>
+              <p className="mt-1 break-all text-xs text-slate-600">{selected.description}</p>
+              {typeof selected.settingsCount === 'number' && (
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                  <span className="rounded bg-white px-2 py-0.5 ring-1 ring-slate-200">
+                    {selected.settingsCount} ajustes
+                  </span>
+                  <span className="rounded bg-white px-2 py-0.5 ring-1 ring-slate-200">
+                    {selected.blocksCount ?? 0} bloques
+                  </span>
+                </div>
+              )}
             </div>
 
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Bloques</p>
-              <ul className="space-y-1.5">
-                {selected.blocks.map((block, index) => (
-                  <li key={`${block}-${index}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700">
-                    {block}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {selected.blocks.length > 0 && (
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Bloques</p>
+                <ul className="space-y-1.5">
+                  {selected.blocks.map((block, index) => (
+                    <li key={`${block}-${index}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700">
+                      {block}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {inspection && (
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <FileCode2 className="h-3.5 w-3.5" />
+                  Tema Shopify
+                </div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {inspection.themeName ?? project.name}
+                </p>
+                <p className="text-xs text-slate-600">
+                  {inspection.themeAuthor ?? 'Autor no especificado'}
+                </p>
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-lg bg-slate-50 p-2">
+                    <dt className="text-slate-500">Layouts</dt>
+                    <dd className="font-semibold text-slate-900">{inspection.layouts.length}</dd>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-2">
+                    <dt className="text-slate-500">Templates</dt>
+                    <dd className="font-semibold text-slate-900">{inspection.templates.length}</dd>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-2">
+                    <dt className="text-slate-500">Snippets</dt>
+                    <dd className="font-semibold text-slate-900">{inspection.snippetsCount}</dd>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-2">
+                    <dt className="text-slate-500">Assets</dt>
+                    <dd className="font-semibold text-slate-900">{inspection.assetsCount}</dd>
+                  </div>
+                </dl>
+                {inspection.templates.length > 0 && (
+                  <p className="mt-3 text-[11px] text-slate-500">
+                    Templates: {inspection.templates.map((template) => `${template.id}.${template.kind}`).join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {warnings.length > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="mb-1 font-semibold">Advertencias del tema</p>
+                <ul className="list-inside list-disc space-y-1">
+                  {warnings.map((warning, index) => (
+                    <li key={`${warning}-${index}`}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tokens de diseño</p>
@@ -277,7 +429,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             </div>
 
             <p className="rounded-lg border border-dashed border-slate-300 p-3 text-xs leading-relaxed text-slate-500">
-              En la siguiente fase el panel editará las propiedades reales de la sección y las guardará en el modelo del tema.
+              La vista previa es una maqueta local del shell; el renderizado del Liquid real y la edición de propiedades llegarán en las siguientes fases.
             </p>
           </div>
         </aside>
