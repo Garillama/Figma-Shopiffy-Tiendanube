@@ -6,12 +6,14 @@ mod services;
 use tauri::Manager;
 
 use db::AppDatabase;
+use services::agent_terminal::TerminalManager;
 use services::shopify_preview::PreviewManager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(PreviewManager::default())
+        .manage(TerminalManager::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -52,6 +54,10 @@ pub fn run() {
             commands::design_context::get_project_design_context,
             commands::design_context::refresh_project_design_context,
             commands::design_context::update_project_design_context_notes,
+            commands::agent_terminal::start_agent_terminal,
+            commands::agent_terminal::write_agent_terminal,
+            commands::agent_terminal::resize_agent_terminal,
+            commands::agent_terminal::close_agent_terminal,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Theme Studio");

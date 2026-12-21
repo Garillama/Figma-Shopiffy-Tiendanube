@@ -49,9 +49,10 @@ Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: 
 11. **`011-dark-mode`:** Tema oscuro de la aplicación con toggle persistente y cobertura visual completa.
 12. **`012-project-design-context`:** Contexto visual exclusivo por proyecto (colores, tipografía, bordes, spacing, sombras, notas) extraído de su tema y usado por los agentes IA sin compartirse entre proyectos.
 13. **`013-agent-canvas-apply`:** Aplicación confiable de las propuestas de agentes al lienzo: extracción tolerante, documento de respaldo, auto-aplicación y guardado.
+14. **`014-agent-terminal-gsap`:** Terminal IA embebida por proyecto con contexto de página (template, sección, tokens, contexto visual, lienzo y GSAP) y preview de página animado con GSAP.
 
 ## Governance
 
 Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
 
-**Version**: 1.8.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.9.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21

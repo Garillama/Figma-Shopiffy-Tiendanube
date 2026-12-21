@@ -1,3 +1,4 @@
+pub mod agent_terminal;
 pub mod design;
 pub mod design_agents;
 pub mod design_context;

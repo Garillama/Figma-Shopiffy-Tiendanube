@@ -38,7 +38,7 @@ Criterios obligatorios:
 - Tipografía: escala consistente, máx. 2 familias, contraste de tamaños, line-height cómodo, tracking adecuado.
 - Color: paleta con roles (superficie, texto, primario, acento, estados), contraste WCAG AA mínimo.
 - Responsive real: escritorio 1440 px y móvil 390 px; en móvil prioriza lo esencial, sin scroll horizontal, botones táctiles ≥44 px.
-- Motion con propósito: estados hover/press/focus, transiciones sutiles, respeta prefers-reduced-motion.
+- Motion con propósito: GSAP es la librería de animación del proyecto para la página (timelines, stagger y easing sobrio); estados hover/press/focus, transiciones sutiles y respeta prefers-reduced-motion.
 - Accesibilidad: contraste, foco visible, orden de tabulación, textos alternativos, etiquetas y estados de error.
 - E-commerce/CRO: propuesta de valor clara above the fold, CTA visibles, prueba/confianza, reducción de fricción, contenido real en español (nunca lorem ipsum).
 - Componentes reutilizables y tokens consistentes; no inventes colores/tamaños sin sistema.
@@ -227,6 +227,14 @@ pub fn agent_descriptors_with_finder(
 
 pub fn list_design_agents() -> Vec<DesignAgentDto> {
     agent_descriptors_with_finder(find_in_path)
+}
+
+pub fn resolve_agent_binary_path(agent_id: &str) -> Option<PathBuf> {
+    resolve_agent_binary(agent_id, find_in_path)
+}
+
+pub fn agent_display_name(agent_id: &str) -> String {
+    agent_name(agent_id).to_string()
 }
 
 fn read_tail(path: &Path) -> String {

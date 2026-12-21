@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import gsapMinified from 'gsap/dist/gsap.min.js?raw';
 import {
   Archive,
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Layers,
   Monitor,
   Palette,
+  Play,
   Save,
   ShieldCheck,
   Smartphone,
@@ -39,6 +41,7 @@ import {
   validateThemeForPublish,
 } from '../../lib/theme-tools-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
+import { AgentTerminalPanel } from './AgentTerminalPanel';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
 import type { StorefrontPreviewStateDto } from '../../types/shopify-preview';
 import type { ApplyThemeModelResultDto } from '../../types/theme-writeback';
@@ -146,7 +149,30 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): string {
+const GSAP_BROWSER_SOURCE = gsapMinified.replace(/<\/script/gi, '<\\/script');
+
+function buildGsapMotionScript(enabled: boolean): string {
+  if (!enabled) return '';
+  return `<script>${GSAP_BROWSER_SOURCE}</script>
+<script>
+(function () {
+  document.documentElement.setAttribute('data-motion', 'gsap');
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (typeof window.gsap === 'undefined') return;
+  var gsap = window.gsap;
+  var headerTargets = document.querySelectorAll('.announcement, .navbar, .nav, header');
+  if (headerTargets.length) {
+    gsap.from(headerTargets, { y: -14, autoAlpha: 0, duration: 0.4, ease: 'power2.out', stagger: 0.05, clearProps: 'all' });
+  }
+  var contentTargets = document.querySelectorAll('.hero > *, .block, .section, .card, .benefit, footer');
+  if (contentTargets.length) {
+    gsap.from(contentTargets, { y: 18, autoAlpha: 0, duration: 0.5, ease: 'power2.out', stagger: 0.06, delay: 0.1, clearProps: 'all' });
+  }
+})();
+</script>`;
+}
+
+function buildPreviewHtml(project: ProjectDto, selectedSectionId: string, motionEnabled = true): string {
   const accent = project.platform === 'shopify' ? '#15803d' : '#2563eb';
   const outline = (id: string) =>
     id === selectedSectionId ? `outline:3px solid ${accent};outline-offset:-3px;` : '';
@@ -209,6 +235,7 @@ function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): strin
     </div>
   </section>
   <footer><span>© Tu Tienda</span><span>Privacidad · Términos</span></footer>
+  ${buildGsapMotionScript(motionEnabled)}
 </body>
 </html>`;
 }
@@ -227,6 +254,7 @@ interface PreviewOverrides {
   section?: PreviewSectionDraft;
   tokens?: Record<string, string>;
   sectionKeys?: string[];
+  motionEnabled?: boolean;
 }
 
 function formatBytes(bytes: number): string {
@@ -310,6 +338,7 @@ function buildModelPreviewHtml(
 <body>
   <header class="navbar"><span class="brand">Tu Tienda</span><span class="badge">${PLATFORM_LABELS[project.platform]} · Modelo local</span></header>
   ${sectionsHtml}
+  ${buildGsapMotionScript(overrides?.motionEnabled ?? true)}
 </body>
 </html>`;
 }
@@ -373,6 +402,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
   const [portDraft, setPortDraft] = useState('9292');
   const [previewFrameKey, setPreviewFrameKey] = useState(0);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [motionEnabled, setMotionEnabled] = useState(true);
   const [inspection, setInspection] = useState<InspectionView | null>(null);
   const [inspecting, setInspecting] = useState(true);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
@@ -612,10 +642,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           : undefined,
         tokens: tokenDrafts,
         sectionKeys: activeTemplate?.sections,
+        motionEnabled,
       });
     }
-    return buildPreviewHtml(project, selected.id);
-  }, [project, model, selected.id, selectedModel?.id, sectionDraft, tokenDrafts, activeTemplate]);
+    return buildPreviewHtml(project, selected.id, motionEnabled);
+  }, [project, model, selected.id, selectedModel?.id, sectionDraft, tokenDrafts, activeTemplate, motionEnabled]);
 
   const warnings = inspection?.warnings ?? [];
 
@@ -941,6 +972,7 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
         </div>
       </header>
 
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_320px] overflow-hidden">
         <aside className="min-h-0 overflow-y-auto border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4" aria-label="Estructura del tema">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -1039,21 +1071,45 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 </div>
               )}
             </div>
-            <span>
-              {previewTab === 'store' && project.platform === 'shopify'
-                ? previewState?.ready
-                  ? 'Shopify CLI · en vivo'
-                  : previewState?.running
-                    ? 'Iniciando...'
-                    : 'Sin conectar'
-                : `${device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox${
-                    model && model.sections.length > 0
-                      ? activeTemplate
-                        ? ` · ${templateSections.length} secciones en ${activeTemplate.id}`
-                        : ` · ${model.sections.length} secciones`
-                      : ''
-                  }`}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {!(previewTab === 'store' && project.platform === 'shopify') && (
+                <>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={motionEnabled}
+                      onChange={(event) => setMotionEnabled(event.target.checked)}
+                      aria-label="Activar animaciones GSAP"
+                    />
+                    GSAP
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFrameKey((key) => key + 1)}
+                    aria-label="Reproducir animación GSAP"
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <Play className="h-3 w-3" />
+                    Reproducir
+                  </button>
+                </>
+              )}
+              <span>
+                {previewTab === 'store' && project.platform === 'shopify'
+                  ? previewState?.ready
+                    ? 'Shopify CLI · en vivo'
+                    : previewState?.running
+                      ? 'Iniciando...'
+                      : 'Sin conectar'
+                  : `${device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox${
+                      model && model.sections.length > 0
+                        ? activeTemplate
+                          ? ` · ${templateSections.length} secciones en ${activeTemplate.id}`
+                          : ` · ${model.sections.length} secciones`
+                        : ''
+                    }${motionEnabled ? ' · GSAP' : ''}`}
+              </span>
+            </div>
           </div>
           {inspection && !inspection.valid && previewTab === 'model' && (
             <div role="alert" className="flex items-start gap-2 border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-100">
@@ -1173,8 +1229,9 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           ) : (
             <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
               <iframe
+                key={`model-preview-${previewFrameKey}`}
                 title="Vista previa del tema"
-                sandbox=""
+                sandbox="allow-scripts"
                 srcDoc={previewHtml}
                 className={`h-full min-h-[560px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all ${
                   device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'
@@ -1527,6 +1584,17 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             )}
           </div>
         </aside>
+      </div>
+      <AgentTerminalPanel
+        project={project}
+        templateId={activeTemplate?.id ?? null}
+        templateSectionKeys={activeTemplate?.sections ?? []}
+        sectionId={selectedModel?.id ?? null}
+        sectionKey={selectedModel?.sectionKey ?? selected.id}
+        sectionLabel={selected.label}
+        device={device}
+        viewMode={previewTab === 'store' ? 'Tienda real' : 'Modelo'}
+      />
       </div>
     </div>
   );

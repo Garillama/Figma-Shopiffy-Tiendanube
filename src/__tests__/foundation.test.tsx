@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
+import * as agentTerminalIpc from '../lib/agent-terminal-ipc';
 import * as designAgentsIpc from '../lib/design-agents-ipc';
 import * as designContextIpc from '../lib/design-context-ipc';
 import * as designIpc from '../lib/design-ipc';
@@ -42,6 +43,35 @@ vi.mock('../lib/design-agents-ipc', () => ({
   listDesignAgents: vi.fn(),
   runDesignOrchestration: vi.fn(),
   listDesignAgentRuns: vi.fn(),
+}));
+
+vi.mock('../lib/agent-terminal-ipc', () => ({
+  startAgentTerminal: vi.fn(),
+  writeAgentTerminal: vi.fn(),
+  resizeAgentTerminal: vi.fn(),
+  closeAgentTerminal: vi.fn(),
+}));
+
+vi.mock('@xterm/xterm', () => ({
+  Terminal: class {
+    loadAddon() {}
+    open() {}
+    write() {}
+    focus() {}
+    dispose() {}
+    onData() {
+      return { dispose() {} };
+    }
+    onResize() {
+      return { dispose() {} };
+    }
+  },
+}));
+
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: class {
+    fit() {}
+  },
 }));
 
 vi.mock('../lib/design-context-ipc', () => ({
@@ -387,6 +417,17 @@ beforeEach(() => {
     { id: 'antigravity', name: 'Antigravity', available: true, model: null, description: 'Crítica' },
   ]);
   vi.mocked(designAgentsIpc.listDesignAgentRuns).mockResolvedValue([]);
+  vi.mocked(agentTerminalIpc.startAgentTerminal).mockImplementation(async (input) => ({
+    sessionId: `term-${input.agentId}`,
+    agentId: input.agentId,
+    agentName: input.agentId === 'codex' ? 'ChatGPT (Codex)' : input.agentId === 'opencode' ? 'OpenCode Go' : input.agentId === 'antigravity' ? 'Antigravity' : 'Claude',
+    projectId: input.projectId,
+    contextPath: `/data/agent-context/${input.projectId}/term-${input.agentId}.md`,
+    workingDirectory: input.projectId === 'p1' ? '/temas/dawn' : '/temas/tiendanube',
+  }));
+  vi.mocked(agentTerminalIpc.writeAgentTerminal).mockResolvedValue(undefined);
+  vi.mocked(agentTerminalIpc.resizeAgentTerminal).mockResolvedValue(undefined);
+  vi.mocked(agentTerminalIpc.closeAgentTerminal).mockResolvedValue(undefined);
   vi.mocked(designAgentsIpc.runDesignOrchestration).mockResolvedValue({
     id: 'run-1',
     projectId: 'p1',
@@ -744,6 +785,46 @@ describe('Fundación del editor', () => {
     await waitFor(() => expect(designContextIpc.refreshProjectDesignContext).toHaveBeenCalledWith('p1'));
     expect(await screen.findByText('#abcdef')).toBeVisible();
     expect(screen.getByText('Contexto actualizado desde el tema.')).toBeVisible();
+  });
+
+  it('abre terminales IA independientes con el contexto de la página y permite cambiar de agente', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+    const block = await screen.findByRole('region', { name: 'Terminal IA del proyecto' });
+    expect(within(block).getByText(/IA del proyecto · Terminal con contexto/)).toBeVisible();
+    expect(within(block).getByText('Hero principal')).toBeVisible();
+    expect(within(block).getByText(/Plantilla: index/)).toBeVisible();
+
+    await user.click(within(block).getByRole('button', { name: 'Abrir terminal con Claude' }));
+    await waitFor(() => expect(agentTerminalIpc.startAgentTerminal).toHaveBeenCalledWith({
+      projectId: 'p1',
+      agentId: 'claude',
+      templateId: 'index',
+      sectionId: 'sec-hero',
+      sectionKey: 'hero',
+      sectionLabel: 'Hero principal',
+      templateSectionKeys: ['hero', 'featured'],
+      device: 'desktop',
+      viewMode: 'Tienda real',
+    }));
+    expect(await within(block).findByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
+    expect(within(block).getByText(/contexto: \/data\/agent-context\/p1\/term-claude\.md/)).toBeVisible();
+
+    await user.click(within(block).getByRole('tab', { name: /ChatGPT \(Codex\)/ }));
+    await user.click(within(block).getByRole('button', { name: 'Abrir terminal con ChatGPT (Codex)' }));
+    expect(await within(block).findByRole('tabpanel', { name: 'Terminal de ChatGPT (Codex)' })).toBeVisible();
+    expect(agentTerminalIpc.startAgentTerminal).toHaveBeenCalledTimes(2);
+    expect(agentTerminalIpc.startAgentTerminal).toHaveBeenLastCalledWith(expect.objectContaining({
+      projectId: 'p1',
+      agentId: 'codex',
+    }));
+
+    // La sesión de Claude sigue montada mientras se trabaja en la de Codex.
+    expect(within(block).getByRole('tabpanel', { name: 'Terminal de Claude', hidden: true })).toBeInTheDocument();
+    await user.click(within(block).getByRole('tab', { name: /Claude/ }));
+    expect(within(block).getByRole('tabpanel', { name: 'Terminal de Claude' })).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {
