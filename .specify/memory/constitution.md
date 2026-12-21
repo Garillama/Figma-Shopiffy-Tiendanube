@@ -1,0 +1,49 @@
+# Figma-Shopiffy-Tiendanube Constitution
+
+## Core Principles
+
+### I. Editor Visual Basado en Secciones (Section-First Editor)
+El editor DEBE construir temas mediante secciones, bloques y componentes reutilizables (hero, grid de productos, banners, footer, etc.) sobre una vista previa real; no será un lienzo libre pixel por pixel. Cada cambio visual debe corresponder a una estructura exportable y editable del tema.
+- **Racional:** Un tema de e-commerce debe seguir siendo código mantenible y compatible con la plataforma; la edición visual debe mapear a secciones reales, no a HTML desconectado.
+
+### II. Modelo Común con Adaptadores por Plataforma (Shopify Primero)
+El sistema DEBE modelar Página → Sección → Bloque → Props/Estilos/Responsive en un núcleo común independiente de la plataforma, y traducir mediante adaptadores. La primera plataforma implementada DEBE ser **Shopify** (Liquid + JSON templates + schemas); Tiendanube se integrará después reutilizando el modelo común sin acoplar el núcleo.
+- **Racional:** Las estructuras conceptuales se parecen, pero la sintaxis, APIs y validaciones difieren; una capa común evita duplicar el editor.
+
+### III. Local-First y Código del Tema como Fuente de Verdad
+Los proyectos, temas, versiones y metadatos viven en SQLite local gestionado por Rust, y el tema en disco/Git es la fuente de verdad. La app DEBE funcionar sin nube y permitir importar/exportar temas locales. La vista previa usa un iframe aislado y datos simulados o locales antes de conectar APIs remotas.
+- **Racional:** Editar temas requiere rapidez, control de archivos y trabajo offline; publicar debe ser una acción explícita.
+
+### IV. Frontera Estricta Tauri v2: Rust Seguro y React Tipado
+El backend Rust es el único responsable de SQLite, archivos, Git, validaciones, secretos y subprocesos (CLI/API de Shopify y Tiendanube). El frontend React usa TypeScript `strict: true` sin `any` injustificado y solo se comunica mediante comandos Tauri tipados y capacidades mínimas (`core:default`, `dialog:allow-open` y las estrictamente necesarias).
+- **Racional:** Mantener seguridad y bajo consumo, evitando exponer shell o sistema de archivos al frontend.
+
+### V. Seguridad de Credenciales y Aislamiento de Secretos (NON-NEGOTIABLE)
+Ningún token, API key, cookie de sesión o secreto de Shopify/Tiendanube puede estar en el repo, en el frontend ni en logs. Las credenciales se leen solo en Rust desde configuración local fuera de Git o llavero del sistema, y los errores se redactan. El HTML/JS de temas importados se renderiza en iframe sandbox sin acceso a Node/Tauri.
+- **Racional:** Los temas y apps manejan acceso de escritura a tiendas de producción y código de terceros.
+
+### VI. Entrega Incremental Guiada por Especificación y Verificación (NON-NEGOTIABLE)
+Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: `Specify → Plan → Tasks → Implement`). Cada fase tiene `spec.md`, `plan.md` y `tasks.md` en `specs/NNN-nombre/`, con Constitution Check I–VI, y se cierra solo con `cargo check`, `cargo test`, `pnpm typecheck`, `pnpm test --run` y `pnpm build` en verde.
+- **Racional:** Mantener control del alcance en un producto con dos plataformas y un editor visual complejo.
+
+## Stack Tecnológico
+
+- **Escritorio/Backend:** Tauri v2 + Rust, SQLite con migraciones versionadas (`rusqlite`), `serde`, `tokio` cuando haga falta concurrencia.
+- **Frontend:** React 19 + TypeScript `strict: true` + Vite + Tailwind CSS v4 + `lucide-react`; pruebas con Vitest + Testing Library.
+- **Preview:** iframe sandbox con HTML/CSS/JS del tema y datos mock; más adelante motores Liquid/Twig y datos reales.
+- **Integraciones:** Shopify CLI/Admin API/Theme Check y API de Tiendanube aisladas en adaptadores Rust; nunca comandos shell arbitrarios desde el frontend.
+- **Idioma:** UI, docs Spec-Kit y commits en español (Conventional Commits); identificadores de código y SQL en inglés.
+
+## Hoja de Ruta Incremental
+
+1. **`001-foundation-editor`:** App Tauri v2 base, SQLite de proyectos, shell del editor visual y gestión local de proyectos (enfocado a Shopify).
+2. **`002-shopify-adapter`:** Import/export de temas Shopify, lectura de estructura (layout, templates, sections, snippets, assets, config), secciones y validación con `shopify theme check`.
+3. **`003-theme-model-preview`:** Modelo común de secciones/bloques/tokens, preview con iframe y edición visual persistente.
+4. **`004-tiendanube-adapter`:** Adaptador Tiendanube sobre el modelo común.
+5. **`005-assets-preview-publish`:** Gestión de assets, versiones, ZIP, publicación controlada y validaciones finales.
+
+## Governance
+
+Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
+
+**Version**: 1.0.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
