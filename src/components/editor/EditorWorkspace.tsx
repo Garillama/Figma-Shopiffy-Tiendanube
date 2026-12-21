@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   Layers,
   Monitor,
   Palette,
+  Save,
   Smartphone,
   Store,
   TriangleAlert,
@@ -14,8 +15,10 @@ import {
 
 import { inspectShopifyTheme } from '../../lib/shopify-ipc';
 import { parseCommandError } from '../../lib/tauri';
+import { loadThemeModel, updateDesignToken, updateThemeSection } from '../../lib/theme-model-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
 import type { ShopifyThemeInspectionDto } from '../../types/shopify';
+import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
 
 interface EditorWorkspaceProps {
   project: ProjectDto;
@@ -31,6 +34,7 @@ interface SectionItem {
   schemaValid?: boolean;
   settingsCount?: number;
   blocksCount?: number;
+  modelSection?: ThemeSectionDto;
 }
 
 const SECTIONS: SectionItem[] = [
@@ -66,6 +70,23 @@ const SECTIONS: SectionItem[] = [
   },
 ];
 
+const fallbackTokens: Record<string, string> = {
+  Primario: '#15803d',
+  Superficie: '#ffffff',
+  Texto: '#0f172a',
+  Acento: '#f59e0b',
+  Radio: '16px',
+};
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): string {
   const accent = project.platform === 'shopify' ? '#15803d' : '#2563eb';
   const outline = (id: string) =>
@@ -77,7 +98,7 @@ function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): strin
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
-  .announcement { background: ${accent}; color: white; text-align: center; padding: 8px 12px; font-size: 12px; ${outline('announcement')} }
+  .announcement { background: ${accent}; color: white; text-align: center; padding: 8px 12px; font-size: 12px; }
   .nav { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; background: white; border-bottom: 1px solid #e2e8f0; }
   .brand { font-weight: 800; letter-spacing: -0.03em; }
   .nav-links { display: flex; gap: 16px; font-size: 12px; color: #475569; }
@@ -109,7 +130,7 @@ function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): strin
     <div>
       <div class="eyebrow">${PLATFORM_LABELS[project.platform]} · Tema local</div>
       <h1>Diseña tu tienda sección por sección</h1>
-      <p>Vista previa aislada del shell del editor. Las secciones y propiedades se conectarán al modelo del tema en las siguientes fases.</p>
+      <p>Vista previa aislada del shell del editor.</p>
       <span class="cta">Comprar ahora</span>
     </div>
     <div class="hero-art">Vista previa del tema</div>
@@ -133,6 +154,61 @@ function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): strin
 </html>`;
 }
 
+function buildModelPreviewHtml(
+  project: ProjectDto,
+  model: ThemeModelDto,
+  selectedSectionId: string
+): string {
+  const values: Record<string, string> = { ...fallbackTokens };
+  for (const token of model.tokens) values[token.name] = token.value;
+  const primary = values.Primario || '#15803d';
+  const surface = values.Superficie || '#ffffff';
+  const text = values.Texto || '#0f172a';
+  const accent = values.Acento || '#f59e0b';
+  const radius = values.Radio || '16px';
+  const visible = model.sections.filter((section) => section.enabled);
+  const sectionsHtml = visible.length === 0
+    ? '<div class="empty">Todas las secciones están ocultas.</div>'
+    : visible.map((section) => {
+        const settings = section.settings;
+        const bg = settings.backgroundColor || surface;
+        const fg = settings.textColor || text;
+        const outline = section.id === selectedSectionId ? `outline:3px solid ${primary};outline-offset:-3px;` : '';
+        const button = settings.buttonLabel
+          ? `<span class="cta">${escapeHtml(settings.buttonLabel)}</span>`
+          : '';
+        return `<section class="block" data-section="${escapeHtml(section.sectionKey)}" style="background:${escapeHtml(bg)};color:${escapeHtml(fg)};${outline}">
+          <div class="eyebrow">${escapeHtml(section.sectionKey)}</div>
+          <h2>${escapeHtml(settings.heading || section.name)}</h2>
+          ${settings.subheading ? `<p>${escapeHtml(settings.subheading)}</p>` : ''}
+          ${button}
+        </section>`;
+      }).join('');
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #f1f5f9; color: ${escapeHtml(text)}; }
+  .navbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px; background: ${escapeHtml(surface)}; border-bottom: 1px solid #e2e8f0; }
+  .brand { font-weight: 800; letter-spacing: -0.03em; }
+  .badge { color: ${escapeHtml(primary)}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+  .block { padding: 26px 22px; border-bottom: 1px solid #e2e8f0; }
+  .eyebrow { color: ${escapeHtml(accent)}; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+  h2 { margin: 6px 0; font-size: 24px; letter-spacing: -0.03em; }
+  p { margin: 0 0 12px; color: inherit; opacity: 0.75; font-size: 13px; }
+  .cta { display: inline-block; background: ${escapeHtml(primary)}; color: white; border-radius: ${escapeHtml(radius)}; padding: 9px 16px; font-size: 12px; font-weight: 700; }
+  .empty { padding: 48px 24px; text-align: center; color: #64748b; font-size: 13px; }
+</style>
+</head>
+<body>
+  <header class="navbar"><span class="brand">Tu Tienda</span><span class="badge">${PLATFORM_LABELS[project.platform]} · Modelo local</span></header>
+  ${sectionsHtml}
+</body>
+</html>`;
+}
+
 function sectionsFromInspection(inspection: ShopifyThemeInspectionDto): SectionItem[] {
   return inspection.sections.map((section) => ({
     id: section.id,
@@ -145,19 +221,58 @@ function sectionsFromInspection(inspection: ShopifyThemeInspectionDto): SectionI
   }));
 }
 
+function sectionsFromModel(model: ThemeModelDto): SectionItem[] {
+  return model.sections.map((section) => ({
+    id: section.id,
+    label: section.name,
+    description: `${section.sectionKey} · ${section.enabled ? 'Visible' : 'Oculta'}`,
+    blocks: [],
+    modelSection: section,
+  }));
+}
+
+interface SectionDraft {
+  name: string;
+  heading: string;
+  subheading: string;
+  buttonLabel: string;
+  backgroundColor: string;
+  textColor: string;
+  enabled: boolean;
+}
+
+function draftFromSection(section: ThemeSectionDto): SectionDraft {
+  return {
+    name: section.name,
+    heading: section.settings.heading ?? '',
+    subheading: section.settings.subheading ?? '',
+    buttonLabel: section.settings.buttonLabel ?? '',
+    backgroundColor: section.settings.backgroundColor ?? '#ffffff',
+    textColor: section.settings.textColor ?? '#0f172a',
+    enabled: section.enabled,
+  };
+}
+
 export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspaceProps) {
   const [selectedId, setSelectedId] = useState('hero');
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [inspection, setInspection] = useState<ShopifyThemeInspectionDto | null>(null);
   const [inspecting, setInspecting] = useState(project.platform === 'shopify');
   const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const [model, setModel] = useState<ThemeModelDto | null>(null);
+  const [modelLoading, setModelLoading] = useState(true);
+  const [modelError, setModelError] = useState<string | null>(null);
+  const [sectionDraft, setSectionDraft] = useState<SectionDraft | null>(null);
+  const [tokenDrafts, setTokenDrafts] = useState<Record<string, string>>({});
+  const [savingSection, setSavingSection] = useState(false);
+  const [savingTokens, setSavingTokens] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (project.platform !== 'shopify') {
       setInspection(null);
       setInspecting(false);
       setInspectionError(null);
-      setSelectedId('hero');
       return;
     }
     let cancelled = false;
@@ -165,20 +280,13 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
     setInspectionError(null);
     inspectShopifyTheme(project.id)
       .then((result) => {
-        if (cancelled) return;
-        setInspection(result);
-        if (result.sections.length > 0) {
-          setSelectedId((current) =>
-            result.sections.some((section) => section.id === current)
-              ? current
-              : result.sections[0].id
-          );
-        }
+        if (!cancelled) setInspection(result);
       })
       .catch((error) => {
-        if (cancelled) return;
-        setInspection(null);
-        setInspectionError(parseCommandError(error).message);
+        if (!cancelled) {
+          setInspection(null);
+          setInspectionError(parseCommandError(error).message);
+        }
       })
       .finally(() => {
         if (!cancelled) setInspecting(false);
@@ -188,14 +296,125 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
     };
   }, [project.id, project.platform]);
 
-  const realSections = inspection ? sectionsFromInspection(inspection) : [];
-  const sections = realSections.length > 0 ? realSections : SECTIONS;
+  useEffect(() => {
+    let cancelled = false;
+    setModelLoading(true);
+    setModelError(null);
+    loadThemeModel(project.id)
+      .then((result) => {
+        if (cancelled) return;
+        setModel(result);
+        setTokenDrafts(Object.fromEntries(result.tokens.map((token) => [token.id, token.value])));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setModel(null);
+        setModelError(parseCommandError(error).message);
+      })
+      .finally(() => {
+        if (!cancelled) setModelLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id]);
+
+  const modelSections = model ? sectionsFromModel(model) : [];
+  const inspectionSections = inspection ? sectionsFromInspection(inspection) : [];
+  const sections = modelSections.length > 0
+    ? modelSections
+    : inspectionSections.length > 0
+      ? inspectionSections
+      : SECTIONS;
   const selected = sections.find((section) => section.id === selectedId) ?? sections[0];
-  const previewHtml = useMemo(
-    () => buildPreviewHtml(project, selected.id),
-    [project, selected.id]
-  );
+  const selectedModel = selected.modelSection;
+
+  useEffect(() => {
+    if (selectedModel) {
+      setSectionDraft(draftFromSection(selectedModel));
+    } else {
+      setSectionDraft(null);
+    }
+    // El borrador se reinicia al cambiar de sección o cuando llega una versión guardada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, selectedModel?.name, selectedModel?.enabled, selectedModel?.settings.heading,
+    selectedModel?.settings.subheading, selectedModel?.settings.buttonLabel,
+    selectedModel?.settings.backgroundColor, selectedModel?.settings.textColor]);
+
+  const previewHtml = useMemo(() => {
+    if (model && model.sections.length > 0) {
+      return buildModelPreviewHtml(project, model, selected.id);
+    }
+    return buildPreviewHtml(project, selected.id);
+  }, [project, model, selected.id]);
+
   const warnings = inspection?.warnings ?? [];
+
+  async function handleSaveSection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedModel || !sectionDraft) return;
+    setSavingSection(true);
+    setModelError(null);
+    setActionNotice(null);
+    try {
+      const updated = await updateThemeSection({
+        id: selectedModel.id,
+        name: sectionDraft.name,
+        enabled: sectionDraft.enabled,
+        settings: {
+          heading: sectionDraft.heading || null,
+          subheading: sectionDraft.subheading || null,
+          buttonLabel: sectionDraft.buttonLabel || null,
+          backgroundColor: sectionDraft.backgroundColor || null,
+          textColor: sectionDraft.textColor || null,
+        },
+      });
+      setModel((current) =>
+        current
+          ? {
+              ...current,
+              sections: current.sections.map((section) =>
+                section.id === updated.id ? updated : section
+              ),
+            }
+          : current
+      );
+      setActionNotice('Sección guardada.');
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setSavingSection(false);
+    }
+  }
+
+  async function handleSaveTokens(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!model) return;
+    setSavingTokens(true);
+    setModelError(null);
+    setActionNotice(null);
+    try {
+      const changed = model.tokens.filter(
+        (token) => (tokenDrafts[token.id] ?? token.value) !== token.value
+      );
+      const updated = await Promise.all(
+        changed.map((token) =>
+          updateDesignToken({ id: token.id, value: tokenDrafts[token.id] ?? token.value })
+        )
+      );
+      const byId = new Map(updated.map((token) => [token.id, token]));
+      setModel((current) =>
+        current
+          ? { ...current, tokens: current.tokens.map((token) => byId.get(token.id) ?? token) }
+          : current
+      );
+      setActionNotice('Tokens guardados.');
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setSavingTokens(false);
+    }
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -256,13 +475,13 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_310px] overflow-hidden">
+      <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_320px] overflow-hidden">
         <aside className="min-h-0 overflow-y-auto border-r border-slate-200 bg-white p-4" aria-label="Estructura del tema">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <Layers className="h-4 w-4" />
             Estructura
           </div>
-          {inspecting ? (
+          {inspecting || modelLoading ? (
             <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
               Leyendo tema Shopify...
             </p>
@@ -274,7 +493,10 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                   <button
                     key={section.id}
                     type="button"
-                    onClick={() => setSelectedId(section.id)}
+                    onClick={() => {
+                      setSelectedId(section.id);
+                      setActionNotice(null);
+                    }}
                     className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
                       active
                         ? 'border-blue-200 bg-blue-50 text-blue-900'
@@ -304,7 +526,10 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <Store className="h-3.5 w-3.5" />
               Vista previa del tema
             </span>
-            <span>{device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox</span>
+            <span>
+              {device === 'desktop' ? 'Escritorio' : 'Móvil'} · sandbox
+              {model && model.sections.length > 0 ? ` · ${model.sections.length} secciones` : ''}
+            </span>
           </div>
           {inspection && !inspection.valid && (
             <div role="alert" className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
@@ -335,6 +560,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 {inspectionError}
               </p>
             )}
+            {modelError && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {modelError}
+              </p>
+            )}
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-medium text-slate-500">Sección seleccionada</p>
@@ -352,7 +582,83 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               )}
             </div>
 
-            {selected.blocks.length > 0 && (
+            {selectedModel && sectionDraft ? (
+              <form onSubmit={handleSaveSection} className="space-y-3 rounded-xl border border-slate-200 p-3">
+                <label className="block text-xs font-medium text-slate-700">
+                  Nombre de la sección
+                  <input
+                    aria-label="Nombre de la sección"
+                    value={sectionDraft.name}
+                    onChange={(event) => setSectionDraft({ ...sectionDraft, name: event.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={sectionDraft.enabled}
+                    onChange={(event) => setSectionDraft({ ...sectionDraft, enabled: event.target.checked })}
+                  />
+                  Sección visible
+                </label>
+                <label className="block text-xs font-medium text-slate-700">
+                  Título
+                  <input
+                    aria-label="Título de la sección"
+                    value={sectionDraft.heading}
+                    onChange={(event) => setSectionDraft({ ...sectionDraft, heading: event.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-700">
+                  Subtítulo
+                  <textarea
+                    aria-label="Subtítulo de la sección"
+                    rows={2}
+                    value={sectionDraft.subheading}
+                    onChange={(event) => setSectionDraft({ ...sectionDraft, subheading: event.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-700">
+                  Texto del botón
+                  <input
+                    aria-label="Texto del botón"
+                    value={sectionDraft.buttonLabel}
+                    onChange={(event) => setSectionDraft({ ...sectionDraft, buttonLabel: event.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Fondo
+                    <input
+                      aria-label="Color de fondo"
+                      value={sectionDraft.backgroundColor}
+                      onChange={(event) => setSectionDraft({ ...sectionDraft, backgroundColor: event.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Texto
+                    <input
+                      aria-label="Color de texto"
+                      value={sectionDraft.textColor}
+                      onChange={(event) => setSectionDraft({ ...sectionDraft, textColor: event.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingSection}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {savingSection ? 'Guardando...' : 'Guardar sección'}
+                </button>
+              </form>
+            ) : selected.blocks.length > 0 ? (
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Bloques</p>
                 <ul className="space-y-1.5">
@@ -363,6 +669,38 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                   ))}
                 </ul>
               </div>
+            ) : null}
+
+            {actionNotice && (
+              <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-700">
+                {actionNotice}
+              </p>
+            )}
+
+            {model && model.tokens.length > 0 && (
+              <form onSubmit={handleSaveTokens} className="space-y-2 rounded-xl border border-slate-200 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tokens de diseño</p>
+                {model.tokens.map((token) => (
+                  <label key={token.id} className="flex items-center gap-2 text-xs text-slate-700">
+                    <span className="w-20 shrink-0 font-medium">{token.name}</span>
+                    <input
+                      aria-label={`Valor de ${token.name}`}
+                      value={tokenDrafts[token.id] ?? token.value}
+                      onChange={(event) =>
+                        setTokenDrafts((prev) => ({ ...prev, [token.id]: event.target.value }))
+                      }
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
+                    />
+                  </label>
+                ))}
+                <button
+                  type="submit"
+                  disabled={savingTokens}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {savingTokens ? 'Guardando tokens...' : 'Guardar tokens'}
+                </button>
+              </form>
             )}
 
             {inspection && (
@@ -413,24 +751,6 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 </ul>
               </div>
             )}
-
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tokens de diseño</p>
-              <div className="flex flex-wrap gap-2">
-                {['#0f172a', '#2563eb', '#16a34a', '#f59e0b', '#e2e8f0'].map((color) => (
-                  <span
-                    key={color}
-                    title={color}
-                    className="h-7 w-7 rounded-full border border-slate-200"
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <p className="rounded-lg border border-dashed border-slate-300 p-3 text-xs leading-relaxed text-slate-500">
-              La vista previa es una maqueta local del shell; el renderizado del Liquid real y la edición de propiedades llegarán en las siguientes fases.
-            </p>
           </div>
         </aside>
       </div>

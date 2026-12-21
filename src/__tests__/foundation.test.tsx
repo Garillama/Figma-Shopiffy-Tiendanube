@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import * as shopify from '../lib/shopify-ipc';
 import * as tauri from '../lib/tauri';
+import * as themeModelIpc from '../lib/theme-model-ipc';
 import type { ProjectDto } from '../types/project';
 import type { ShopifyThemeInspectionDto } from '../types/shopify';
+import type { ThemeModelDto } from '../types/theme-model';
 
 vi.mock('../lib/tauri', async () => ({
   ...await vi.importActual<typeof import('../lib/tauri')>('../lib/tauri'),
@@ -22,6 +24,12 @@ vi.mock('../lib/shopify-ipc', () => ({
   inspectShopifyTheme: vi.fn(),
 }));
 
+vi.mock('../lib/theme-model-ipc', () => ({
+  loadThemeModel: vi.fn(),
+  updateThemeSection: vi.fn(),
+  updateDesignToken: vi.fn(),
+}));
+
 const project: ProjectDto = {
   id: 'p1',
   name: 'Dawn local',
@@ -30,6 +38,52 @@ const project: ProjectDto = {
   themePath: '/temas/dawn',
   createdAt: '2026-12-21T00:00:00Z',
   updatedAt: '2026-12-21T00:00:00Z',
+};
+
+const themeModel: ThemeModelDto = {
+  projectId: 'p1',
+  pages: [
+    { id: 'page-1', projectId: 'p1', name: 'index', templateKey: 'index', kind: 'json', orderIndex: 0 },
+    { id: 'page-2', projectId: 'p1', name: 'product', templateKey: 'product', kind: 'liquid', orderIndex: 1 },
+  ],
+  sections: [
+    {
+      id: 'sec-hero',
+      projectId: 'p1',
+      sectionKey: 'hero',
+      name: 'Hero principal',
+      kind: 'shopify',
+      enabled: true,
+      orderIndex: 0,
+      settings: {
+        heading: 'Hero principal',
+        subheading: 'Bienvenido a la tienda',
+        buttonLabel: 'Comprar ahora',
+        backgroundColor: '#ffffff',
+        textColor: '#0f172a',
+      },
+    },
+    {
+      id: 'sec-featured',
+      projectId: 'p1',
+      sectionKey: 'featured',
+      name: 'Productos destacados',
+      kind: 'shopify',
+      enabled: true,
+      orderIndex: 1,
+      settings: {
+        heading: 'Productos destacados',
+        subheading: 'Lo más vendido',
+        buttonLabel: 'Ver todos',
+        backgroundColor: '#f8fafc',
+        textColor: '#0f172a',
+      },
+    },
+  ],
+  tokens: [
+    { id: 'tok-1', projectId: 'p1', name: 'Primario', value: '#15803d', category: 'color', orderIndex: 0 },
+    { id: 'tok-2', projectId: 'p1', name: 'Texto', value: '#0f172a', category: 'color', orderIndex: 1 },
+  ],
 };
 
 const inspection: ShopifyThemeInspectionDto = {
@@ -77,6 +131,17 @@ beforeEach(() => {
   vi.mocked(tauri.openProjectFolder).mockResolvedValue(undefined);
   vi.mocked(tauri.pickThemeDirectory).mockResolvedValue('/temas/dawn');
   vi.mocked(shopify.inspectShopifyTheme).mockResolvedValue(inspection);
+  vi.mocked(themeModelIpc.loadThemeModel).mockResolvedValue(themeModel);
+  vi.mocked(themeModelIpc.updateThemeSection).mockImplementation(async (input) => {
+    const existing = themeModel.sections.find((section) => section.id === input.id);
+    if (!existing) throw new Error('missing');
+    return { ...existing, name: input.name, enabled: input.enabled, settings: input.settings };
+  });
+  vi.mocked(themeModelIpc.updateDesignToken).mockImplementation(async (input) => {
+    const existing = themeModel.tokens.find((token) => token.id === input.id);
+    if (!existing) throw new Error('missing');
+    return { ...existing, value: input.value };
+  });
 });
 
 describe('Fundación del editor', () => {
@@ -93,9 +158,10 @@ describe('Fundación del editor', () => {
     expect(screen.getByTitle('Vista previa del tema')).toBeInTheDocument();
     expect((await screen.findAllByText('Hero principal')).length).toBeGreaterThan(0);
     expect(shopify.inspectShopifyTheme).toHaveBeenCalledWith('p1');
+    expect(themeModelIpc.loadThemeModel).toHaveBeenCalledWith('p1');
     expect(screen.getByText('Tema Shopify')).toBeVisible();
-    expect(screen.getByText('3 ajustes')).toBeVisible();
     expect(screen.getByText(/index.json, product.liquid/)).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Guardar sección' })).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: /Productos destacados/ }));
     expect(screen.getByRole('heading', { name: 'Productos destacados' })).toBeVisible();
@@ -129,6 +195,48 @@ describe('Fundación del editor', () => {
       themePath: '/temas/dawn',
     }));
     expect(await screen.findByText('Tema base de prueba')).toBeVisible();
+  });
+
+  it('edita y guarda una sección y los tokens del modelo de tema', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+    await screen.findByRole('button', { name: 'Guardar sección' });
+
+    await user.click(screen.getByRole('button', { name: /Productos destacados/ }));
+    const nameInput = screen.getByLabelText('Nombre de la sección');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Carrusel de productos');
+    const titleInput = screen.getByLabelText('Título de la sección');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Nuevos lanzamientos');
+    await user.click(screen.getByLabelText('Sección visible'));
+    await user.click(screen.getByRole('button', { name: 'Guardar sección' }));
+
+    await waitFor(() => expect(themeModelIpc.updateThemeSection).toHaveBeenCalledWith({
+      id: 'sec-featured',
+      name: 'Carrusel de productos',
+      enabled: false,
+      settings: {
+        heading: 'Nuevos lanzamientos',
+        subheading: 'Lo más vendido',
+        buttonLabel: 'Ver todos',
+        backgroundColor: '#f8fafc',
+        textColor: '#0f172a',
+      },
+    }));
+    expect(await screen.findByText('Sección guardada.')).toBeVisible();
+
+    const tokenInput = screen.getByLabelText('Valor de Primario');
+    await user.clear(tokenInput);
+    await user.type(tokenInput, '#111111');
+    await user.click(screen.getByRole('button', { name: 'Guardar tokens' }));
+    await waitFor(() => expect(themeModelIpc.updateDesignToken).toHaveBeenCalledWith({
+      id: 'tok-1',
+      value: '#111111',
+    }));
+    expect(await screen.findByText('Tokens guardados.')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

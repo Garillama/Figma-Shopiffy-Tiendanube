@@ -1,4 +1,5 @@
 pub mod projects_repo;
+pub mod theme_model_repo;
 
 use std::fs;
 use std::path::Path;
@@ -9,6 +10,7 @@ use rusqlite::Connection;
 use crate::error::AppError;
 
 const MIGRATION_001: &str = include_str!("migrations/001_create_projects.sql");
+const MIGRATION_002: &str = include_str!("migrations/002_create_theme_model.sql");
 
 pub struct AppDatabase {
     conn: Mutex<Connection>,
@@ -41,6 +43,12 @@ impl AppDatabase {
             tx.execute_batch("PRAGMA user_version = 1;")?;
             tx.commit()?;
         }
+        if version < 2 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(MIGRATION_002)?;
+            tx.execute_batch("PRAGMA user_version = 2;")?;
+            tx.commit()?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -60,17 +68,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_in_memory_applies_migration_1() {
+    fn open_in_memory_applies_migration_2() {
         let db = AppDatabase::open_in_memory().expect("abre db");
         db.with_conn(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-            assert_eq!(version, 1);
-            let count: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='projects'",
-                [],
-                |r| r.get(0),
-            )?;
-            assert_eq!(count, 1);
+            assert_eq!(version, 2);
+            for table in ["projects", "theme_pages", "theme_sections", "design_tokens"] {
+                let count: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                    [table],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count, 1, "falta tabla {table}");
+            }
             Ok(())
         })
         .unwrap();
