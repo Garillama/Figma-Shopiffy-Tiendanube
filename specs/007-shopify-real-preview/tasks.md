@@ -7,3 +7,4 @@
 - [X] T005 (Codex) Integrate Tienda real/Modelo tabs, config form, polling, iframe real, reload/stop and error states in `EditorWorkspace`.
 - [X] T006 (Codex) Update Vitest mocks/tests for real preview start and iframe rendering.
 - [X] T007 (Planner) Run full gates, update constitution roadmap, commit and push.
+- [X] T008 (Claude) Add local preview proxy stripping X-Frame-Options/CSP framing and forwarding Shopify theme dev content, with Rust tests.

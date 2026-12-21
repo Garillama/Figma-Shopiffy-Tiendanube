@@ -1,4 +1,5 @@
 pub mod json_tolerant;
+pub mod preview_proxy;
 pub mod project_service;
 pub mod shopify_export;
 pub mod shopify_preview;

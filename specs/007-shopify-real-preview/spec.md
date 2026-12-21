@@ -24,6 +24,7 @@ Como usuario, quiero alternar entre **Tienda real** y **Modelo** para seguir usa
 - **FR-005**: `get state` reporta `running`, `ready` (puerto local abierto), `url`, `store`, `theme_id`, `port` y `message` (incluye cola del log si el proceso termina antes de iniciar).
 - **FR-006**: Inferir tienda/theme sugeridos desde `.shopify/dev/theme-dev-<store>-<themeId>-*.jsonl` si no hay settings guardados.
 - **FR-007**: UI en `EditorWorkspace` con pestañas **Tienda real** / **Modelo** para Shopify, formulario de inicio, polling de estado, iframe sandbox de la URL real, recargar y detener; Tiendanube conserva vista de modelo.
+- **FR-009**: Proxy HTTP local en Rust entre la app y `shopify theme dev` que elimina `X-Frame-Options`/CSP de framing para permitir el iframe y reenvía contenido/cookies; si el puerto está ocupado busca el siguiente libre.
 - **FR-008**: Probar con mocks IPC en Vitest y tests unitarios Rust (inferencia, normalización, resolución CLI, migración v4).
 
 ## Success Criteria

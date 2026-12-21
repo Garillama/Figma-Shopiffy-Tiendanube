@@ -8,7 +8,8 @@ use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{SecondsFormat, Utc};
@@ -18,6 +19,7 @@ use crate::db::preview_repo::{self, PreviewSettingsRecord};
 use crate::db::projects_repo::{self, Platform, ProjectDto};
 use crate::db::AppDatabase;
 use crate::error::AppError;
+use crate::services::preview_proxy;
 
 const DEFAULT_PORT: u16 = 9292;
 const MIN_PORT: u16 = 1024;
@@ -29,6 +31,8 @@ struct PreviewProcess {
     store: String,
     theme_id: Option<String>,
     port: u16,
+    proxy_port: u16,
+    proxy_shutdown: Arc<AtomicBool>,
     log_path: PathBuf,
 }
 
@@ -41,6 +45,7 @@ impl Drop for PreviewManager {
     fn drop(&mut self) {
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(mut process) = guard.take() {
+                process.proxy_shutdown.store(true, Ordering::Relaxed);
                 let _ = process.child.kill();
                 let _ = process.child.wait();
             }
@@ -309,7 +314,7 @@ pub fn get_storefront_preview_state(
                 }
                 Ok(None) => {
                     let ready = is_port_open(process.port);
-                    let url = format!("http://127.0.0.1:{}", process.port);
+                    let url = format!("http://127.0.0.1:{}", process.proxy_port);
                     running_state = Some(StorefrontPreviewStateDto {
                         project_id: project_id.to_string(),
                         store: Some(process.store.clone()),
@@ -353,16 +358,23 @@ pub fn start_storefront_preview(
     {
         let mut guard = manager.inner.lock().map_err(|_| AppError::Storage)?;
         if let Some(mut previous) = guard.take() {
+            previous.proxy_shutdown.store(true, Ordering::Relaxed);
             let _ = previous.child.kill();
             let _ = previous.child.wait();
         }
     }
 
-    if is_port_open(normalized.port) {
-        return Err(AppError::validation(format!(
-            "El puerto {} ya está en uso por otro proceso. Prueba con otro puerto.",
-            normalized.port
-        )));
+    let mut normalized = normalized;
+    let requested_port = normalized.port;
+    let mut attempts = 0u16;
+    while is_port_open(normalized.port) {
+        attempts += 1;
+        if attempts > 20 || normalized.port >= MAX_PORT {
+            return Err(AppError::validation(format!(
+                "El puerto {requested_port} y los siguientes están ocupados. Prueba con otro puerto."
+            )));
+        }
+        normalized.port += 1;
     }
 
     let log_dir = std::env::temp_dir().join("theme-studio-preview");
@@ -409,6 +421,16 @@ pub fn start_storefront_preview(
         }
     })?;
 
+    let (proxy_port, proxy_shutdown) = match preview_proxy::start_preview_proxy(normalized.port) {
+        Ok(value) => value,
+        Err(error) => {
+            let mut cleanup = child;
+            let _ = cleanup.kill();
+            let _ = cleanup.wait();
+            return Err(error);
+        }
+    };
+
     let record = PreviewSettingsRecord {
         project_id: input.project_id.clone(),
         shopify_store: normalized.store.clone(),
@@ -425,6 +447,8 @@ pub fn start_storefront_preview(
         store: normalized.store.clone(),
         theme_id: normalized.theme_id.clone(),
         port: normalized.port,
+        proxy_port,
+        proxy_shutdown,
         log_path,
     });
 
@@ -435,7 +459,7 @@ pub fn start_storefront_preview(
         port: normalized.port,
         running: true,
         ready: false,
-        url: Some(format!("http://127.0.0.1:{}", normalized.port)),
+        url: Some(format!("http://127.0.0.1:{}", proxy_port)),
         message: Some("Iniciando Shopify theme dev...".to_string()),
     })
 }
@@ -450,6 +474,7 @@ pub fn stop_storefront_preview(
     let mut guard = manager.inner.lock().map_err(|_| AppError::Storage)?;
     if let Some(mut process) = guard.take() {
         if process.project_id == project_id {
+            process.proxy_shutdown.store(true, Ordering::Relaxed);
             let _ = process.child.kill();
             let _ = process.child.wait();
         } else {
