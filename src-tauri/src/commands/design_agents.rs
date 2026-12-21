@@ -11,7 +11,7 @@ pub fn list_design_agents() -> Vec<DesignAgentDto> {
     design_agents::list_design_agents()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn run_design_orchestration(
     db: State<'_, AppDatabase>,
     input: RunDesignOrchestrationInput,

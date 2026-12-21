@@ -33,7 +33,8 @@ Como usuario, quiero ver el resultado por etapas, aplicar el documento generado 
   - etapas colapsables, propuesta final, estado y botón **Aplicar propuesta al lienzo**;
   - historial de corridas.
 - **FR-005**: Botón **Agentes IA** en `DesignCanvasWorkspace`; aplicar documento reemplaza el documento del lienzo conservando undo y permite guardar.
-- **FR-006**: Pruebas Rust con `FakeRunner` (plan, especialistas, síntesis, documento, persistencia, validaciones, detección) y Vitest del panel flujo completo.
+- **FR-006**: La orquestación corre en un hilo separado (`#[tauri::command(async)]`) para no bloquear el hilo principal ni congelar la UI mientras los agentes trabajan.
+- **FR-007**: Pruebas Rust con `FakeRunner` (plan, especialistas, síntesis, documento, persistencia, validaciones, detección) y Vitest del panel flujo completo.
 - **FR-007**: Los agentes se ejecutan como procesos locales independientes de Theme Studio, directos (sin Orca): se limpian variables de entorno `ORCA_*`, `OPENCODE*`, `CLAUDE_CODE_*`, `CODEX_*`, `AI_AGENT`; no se abre terminal ni integración con Orca. Por defecto los especialistas corren en secuencia para ahorrar RAM, con opción explícita de paralelismo.
 
 ## Success Criteria

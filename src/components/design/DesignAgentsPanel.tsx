@@ -237,7 +237,7 @@ export function DesignAgentsPanel({
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Por defecto los especialistas corren en secuencia para ahorrar memoria; los procesos terminan al responder.
+                    Por defecto los especialistas corren en secuencia para ahorrar memoria; la orquestación trabaja en segundo plano y puedes seguir usando la app.
                   </p>
                   <button
                     type="submit"
