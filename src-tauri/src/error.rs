@@ -13,6 +13,7 @@ pub enum CommandErrorCode {
     OsOpenError,
     ShopifyCliNotFound,
     PreviewStartFailed,
+    DesignAgentFailed,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -52,6 +53,9 @@ pub enum AppError {
 
     #[error("{0}")]
     PreviewStartFailed(String),
+
+    #[error("{0}")]
+    DesignAgentFailed(String),
 }
 
 impl AppError {
@@ -88,6 +92,10 @@ impl AppError {
     pub fn preview_start_failed(msg: impl Into<String>) -> Self {
         Self::PreviewStartFailed(msg.into())
     }
+
+    pub fn design_agent_failed(msg: impl Into<String>) -> Self {
+        Self::DesignAgentFailed(msg.into())
+    }
 }
 
 impl From<rusqlite::Error> for AppError {
@@ -108,6 +116,7 @@ impl From<AppError> for CommandErrorDto {
             AppError::OsOpen(_) => CommandErrorCode::OsOpenError,
             AppError::ShopifyCliNotFound(_) => CommandErrorCode::ShopifyCliNotFound,
             AppError::PreviewStartFailed(_) => CommandErrorCode::PreviewStartFailed,
+            AppError::DesignAgentFailed(_) => CommandErrorCode::DesignAgentFailed,
         };
         let conflicting_project_name = match &err {
             AppError::DuplicateProjectPath {

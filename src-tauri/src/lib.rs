@@ -46,6 +46,9 @@ pub fn run() {
             commands::theme_writeback::apply_theme_model_to_source,
             commands::design::load_design_document,
             commands::design::save_design_document,
+            commands::design_agents::list_design_agents,
+            commands::design_agents::run_design_orchestration,
+            commands::design_agents::list_design_agent_runs,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Theme Studio");

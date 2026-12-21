@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
+import * as designAgentsIpc from '../lib/design-agents-ipc';
 import * as designIpc from '../lib/design-ipc';
 import * as shopify from '../lib/shopify-ipc';
 import * as shopifyPreview from '../lib/shopify-preview-ipc';
@@ -34,6 +35,12 @@ vi.mock('../lib/shopify-ipc', () => ({
 vi.mock('../lib/design-ipc', () => ({
   loadDesignDocument: vi.fn(),
   saveDesignDocument: vi.fn(),
+}));
+
+vi.mock('../lib/design-agents-ipc', () => ({
+  listDesignAgents: vi.fn(),
+  runDesignOrchestration: vi.fn(),
+  listDesignAgentRuns: vi.fn(),
 }));
 
 vi.mock('../lib/shopify-preview-ipc', () => ({
@@ -360,6 +367,41 @@ beforeEach(() => {
     ...input.document,
     updatedAt: '2026-12-21T02:00:00Z',
   }));
+  vi.mocked(designAgentsIpc.listDesignAgents).mockResolvedValue([
+    { id: 'claude', name: 'Claude', available: true, model: null, description: 'Planner' },
+    { id: 'codex', name: 'ChatGPT (Codex)', available: true, model: null, description: 'Páginas' },
+    { id: 'opencode', name: 'OpenCode Go', available: true, model: 'opencode-go/deepseek-v4.1-flash', description: 'Sistema' },
+    { id: 'antigravity', name: 'Antigravity', available: true, model: null, description: 'Crítica' },
+  ]);
+  vi.mocked(designAgentsIpc.listDesignAgentRuns).mockResolvedValue([]);
+  vi.mocked(designAgentsIpc.runDesignOrchestration).mockResolvedValue({
+    id: 'run-1',
+    projectId: 'p1',
+    brief: 'Rediseñar home premium',
+    coordinator: 'claude',
+    specialists: ['codex', 'opencode', 'antigravity'],
+    status: 'succeeded',
+    resultMarkdown: '# Propuesta final de agentes\n\nHero editorial.',
+    document: {
+      name: 'Home agentes',
+      frames: [
+        { id: 'agent-d', name: 'Agente — Escritorio', kind: 'desktop', x: 80, y: 80, width: 1440, height: 900, background: '#ffffff' },
+        { id: 'agent-m', name: 'Agente — Móvil', kind: 'mobile', x: 1640, y: 80, width: 390, height: 844, background: '#f8fafc' },
+      ],
+      nodes: [
+        { id: 'an1', frameId: 'agent-d', kind: 'text', name: 'Título agente', x: 100, y: 100, width: 500, height: 80, content: 'Propuesta del agente', color: '#0f172a', fontSize: 48, fontWeight: '700', textAlign: 'left', opacity: 1 },
+      ],
+      updatedAt: null,
+    },
+    stages: [
+      { role: 'Plan y dirección creativa', agent: 'claude', output: 'Plan de prueba', error: null },
+      { role: 'Diseñador/a de páginas y UX', agent: 'codex', output: 'Páginas de prueba', error: null },
+      { role: 'Síntesis y documento aplicable', agent: 'claude', output: 'Propuesta final de agentes', error: null },
+    ],
+    error: null,
+    createdAt: '2026-12-21T03:00:00Z',
+    updatedAt: '2026-12-21T03:00:00Z',
+  });
 });
 
 describe('Fundación del editor', () => {
@@ -595,6 +637,36 @@ describe('Fundación del editor', () => {
     expect(payload.document.nodes[0].content).toBe('Nuevo título');
     expect(payload.document.frames).toHaveLength(3);
     expect(await screen.findByText('Diseño guardado.')).toBeVisible();
+  });
+
+  it('orquesta agentes de diseño y aplica la propuesta al lienzo', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Diseñar' }));
+    await screen.findByRole('heading', { name: 'Diseño · Dawn local' });
+
+    await user.click(screen.getByRole('button', { name: 'Agentes IA' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Orquestación de diseño IA' });
+    expect(await screen.findByLabelText('Brief de diseño')).toBeVisible();
+    expect(designAgentsIpc.listDesignAgents).toHaveBeenCalled();
+    expect(dialog).toBeVisible();
+
+    await user.type(screen.getByLabelText('Brief de diseño'), 'Rediseñar home premium');
+    await user.click(screen.getByRole('button', { name: 'Orquestar diseño' }));
+    await waitFor(() => expect(designAgentsIpc.runDesignOrchestration).toHaveBeenCalledWith({
+      projectId: 'p1',
+      brief: 'Rediseñar home premium',
+      coordinator: 'claude',
+      specialists: ['codex', 'opencode', 'antigravity'],
+    }));
+    expect(await screen.findByText('Propuesta final')).toBeVisible();
+    expect(screen.getByText(/# Propuesta final de agentes/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Aplicar propuesta al lienzo' }));
+    expect((await screen.findAllByText(/Agente — Escritorio/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Propuesta del agente').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Propuesta aplicada al lienzo/).length).toBeGreaterThan(0);
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

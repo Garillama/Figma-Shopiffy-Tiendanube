@@ -144,7 +144,9 @@ fn validate_color(value: Option<&str>, label: &str) -> Result<Option<String>, Ap
     Ok(Some(trimmed.to_string()))
 }
 
-fn validate_document(mut document: DesignDocumentDto) -> Result<DesignDocumentDto, AppError> {
+pub fn validate_design_document(
+    mut document: DesignDocumentDto,
+) -> Result<DesignDocumentDto, AppError> {
     let name = document.name.trim();
     if name.is_empty() {
         return Err(AppError::validation("El nombre del diseño es obligatorio."));
@@ -247,7 +249,7 @@ pub fn save_design_document(
 ) -> Result<DesignDocumentDto, AppError> {
     db.with_conn(|conn| projects_repo::find_by_id(conn, &input.project_id))?
         .ok_or_else(|| AppError::project_not_found("No se encontró el proyecto."))?;
-    let mut document = validate_document(input.document)?;
+    let mut document = validate_design_document(input.document)?;
     let now = now_iso();
     document.updated_at = Some(now.clone());
     let document_json = serde_json::to_string(&document)

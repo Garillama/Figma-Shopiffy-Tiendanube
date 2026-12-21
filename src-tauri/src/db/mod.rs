@@ -1,3 +1,4 @@
+pub mod design_agent_repo;
 pub mod design_repo;
 pub mod preview_repo;
 pub mod projects_repo;
@@ -17,6 +18,7 @@ const MIGRATION_002: &str = include_str!("migrations/002_create_theme_model.sql"
 const MIGRATION_003: &str = include_str!("migrations/003_create_theme_versions.sql");
 const MIGRATION_004: &str = include_str!("migrations/004_create_preview_settings.sql");
 const MIGRATION_005: &str = include_str!("migrations/005_create_design_documents.sql");
+const MIGRATION_006: &str = include_str!("migrations/006_create_design_agent_runs.sql");
 
 pub struct AppDatabase {
     conn: Mutex<Connection>,
@@ -73,6 +75,12 @@ impl AppDatabase {
             tx.execute_batch("PRAGMA user_version = 5;")?;
             tx.commit()?;
         }
+        if version < 6 {
+            let tx = conn.transaction()?;
+            tx.execute_batch(MIGRATION_006)?;
+            tx.execute_batch("PRAGMA user_version = 6;")?;
+            tx.commit()?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -92,11 +100,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_in_memory_applies_migration_5() {
+    fn open_in_memory_applies_migration_6() {
         let db = AppDatabase::open_in_memory().expect("abre db");
         db.with_conn(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-            assert_eq!(version, 5);
+            assert_eq!(version, 6);
             for table in [
                 "projects",
                 "theme_pages",

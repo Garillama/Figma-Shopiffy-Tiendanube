@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowLeft, Copy, Frame, Image as ImageIcon, Layers, Minus, MousePointer2, Plus, Redo2,
-  Save, Square, Trash2, Type, Undo2,
+  Save, Sparkles, Square, Trash2, Type, Undo2,
 } from 'lucide-react';
 
 import { loadDesignDocument, saveDesignDocument } from '../../lib/design-ipc';
+import { DesignAgentsPanel } from './DesignAgentsPanel';
 import { parseCommandError } from '../../lib/tauri';
 import type { ProjectDto } from '../../types/project';
 import type { DesignDocument, DesignFrame, DesignNode, DesignNodeKind } from '../../types/design';
@@ -61,6 +62,7 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
   const [pan, setPan] = useState({ x: 40, y: 60 });
   const [past, setPast] = useState<DesignDocument[]>([]);
   const [future, setFuture] = useState<DesignDocument[]>([]);
+  const [agentsOpen, setAgentsOpen] = useState(false);
   const dragRef = useRef<DragState | null>(null);
 
   useEffect(() => {
@@ -190,6 +192,16 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
     setPan({ x: drag.origPanX + (event.clientX - drag.startX), y: drag.origPanY + (event.clientY - drag.startY) });
   }
 
+  function applyAgentDocument(nextDocument: DesignDocument) {
+    if (!doc) return;
+    setPast((items) => [...items.slice(-49), doc]);
+    setFuture([]);
+    setDoc(nextDocument);
+    setSelectedFrameId(nextDocument.frames[0]?.id ?? null);
+    setSelectedNodeId(null);
+    setNotice('Propuesta aplicada al lienzo.');
+  }
+
   async function handleSave() {
     if (!doc) return;
     setSaving(true); setError(null);
@@ -234,6 +246,9 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
             <button type="button" aria-label="Aumentar zoom" onClick={() => setZoom((value) => clampZoom(value + 0.1))} className="rounded p-1 hover:bg-slate-100"><Plus className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => { setZoom(0.6); setPan({ x: 40, y: 60 }); }} className="ml-1 rounded px-1.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100">Centrar</button>
           </div>
+          <button type="button" onClick={() => setAgentsOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-800 hover:bg-violet-100">
+            <Sparkles className="h-3.5 w-3.5" /> Agentes IA
+          </button>
           <button type="button" disabled={saving} onClick={() => void handleSave()} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
             <Save className="h-3.5 w-3.5" /> {saving ? 'Guardando...' : 'Guardar diseño'}
           </button>
@@ -361,6 +376,14 @@ export function DesignCanvasWorkspace({ project, onBack }: DesignCanvasWorkspace
           ) : <p className="text-xs text-slate-500">Selecciona un frame o una capa.</p>}
         </aside>
       </div>
+      {agentsOpen && (
+        <DesignAgentsPanel
+          project={project}
+          currentDocument={doc}
+          onApplyDocument={applyAgentDocument}
+          onClose={() => setAgentsOpen(false)}
+        />
+      )}
     </div>
   );
 }

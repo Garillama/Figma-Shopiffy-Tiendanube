@@ -8,7 +8,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -83,7 +83,7 @@ fn read_request(
     Ok(Some((method, target, headers, body)))
 }
 
-fn proxy_target(path: &str, proxy_base: &str) -> String {
+fn proxy_target(path: &str) -> String {
     if path.starts_with("http://") || path.starts_with("https://") {
         let rest = path.splitn(2, "://").nth(1).unwrap_or("");
         match rest.find('/') {
@@ -115,10 +115,7 @@ fn handle_connection(mut stream: TcpStream, client: Client, upstream_port: u16) 
         send_text(&mut stream, "405 Method Not Allowed", "Método no soportado");
         return;
     };
-    let upstream_url = format!(
-        "http://127.0.0.1:{upstream_port}{}",
-        proxy_target(&target, "")
-    );
+    let upstream_url = format!("http://127.0.0.1:{upstream_port}{}", proxy_target(&target));
     let mut request = client.request(reqwest_method.clone(), &upstream_url);
     for (key, value) in &headers {
         let lower = key.to_ascii_lowercase();
@@ -240,6 +237,7 @@ pub fn start_preview_proxy(upstream_port: u16) -> Result<(u16, Arc<AtomicBool>),
 mod tests {
     use super::*;
     use std::io::Write;
+    use std::sync::Mutex;
 
     #[test]
     fn blocks_only_framing_and_transport_headers() {
