@@ -32,6 +32,12 @@ pub fn run() {
             commands::theme_model::update_design_token,
             commands::tiendanube::inspect_tiendanube_theme,
             commands::tiendanube::export_tiendanube_theme,
+            commands::theme_tools::list_theme_assets,
+            commands::theme_tools::create_theme_version,
+            commands::theme_tools::list_theme_versions,
+            commands::theme_tools::restore_theme_version,
+            commands::theme_tools::validate_theme_for_publish,
+            commands::theme_tools::export_theme_zip,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Theme Studio");

@@ -14,7 +14,7 @@ use crate::error::AppError;
 use crate::services::shopify_theme;
 use crate::services::tiendanube_theme;
 
-#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeModelDto {
     pub project_id: String,

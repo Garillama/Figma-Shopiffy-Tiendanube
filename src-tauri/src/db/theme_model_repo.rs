@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemePageDto {
     pub id: String,
@@ -24,7 +24,7 @@ pub struct ThemeSectionSettings {
     pub text_color: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeSectionDto {
     pub id: String,
@@ -49,7 +49,7 @@ pub struct ThemeSectionRecord {
     pub settings_json: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DesignTokenDto {
     pub id: String,
@@ -270,5 +270,29 @@ pub fn update_token(conn: &Connection, id: &str, value: &str, now: &str) -> Resu
     if affected == 0 {
         return Err(AppError::validation("No se encontró el token de diseño."));
     }
+    Ok(())
+}
+
+pub fn delete_pages_for_project(conn: &Connection, project_id: &str) -> Result<(), AppError> {
+    conn.execute(
+        "DELETE FROM theme_pages WHERE project_id = ?1",
+        params![project_id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_sections_for_project(conn: &Connection, project_id: &str) -> Result<(), AppError> {
+    conn.execute(
+        "DELETE FROM theme_sections WHERE project_id = ?1",
+        params![project_id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_tokens_for_project(conn: &Connection, project_id: &str) -> Result<(), AppError> {
+    conn.execute(
+        "DELETE FROM design_tokens WHERE project_id = ?1",
+        params![project_id],
+    )?;
     Ok(())
 }

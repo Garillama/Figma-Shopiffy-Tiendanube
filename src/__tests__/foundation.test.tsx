@@ -6,6 +6,7 @@ import App from '../App';
 import * as shopify from '../lib/shopify-ipc';
 import * as tauri from '../lib/tauri';
 import * as themeModelIpc from '../lib/theme-model-ipc';
+import * as themeTools from '../lib/theme-tools-ipc';
 import * as tiendanube from '../lib/tiendanube-ipc';
 import type { ProjectDto } from '../types/project';
 import type { ShopifyThemeInspectionDto } from '../types/shopify';
@@ -36,6 +37,15 @@ vi.mock('../lib/theme-model-ipc', () => ({
 vi.mock('../lib/tiendanube-ipc', () => ({
   inspectTiendanubeTheme: vi.fn(),
   exportTiendanubeTheme: vi.fn(),
+}));
+
+vi.mock('../lib/theme-tools-ipc', () => ({
+  listThemeAssets: vi.fn(),
+  createThemeVersion: vi.fn(),
+  listThemeVersions: vi.fn(),
+  restoreThemeVersion: vi.fn(),
+  validateThemeForPublish: vi.fn(),
+  exportThemeZip: vi.fn(),
 }));
 
 const project: ProjectDto = {
@@ -237,6 +247,47 @@ beforeEach(() => {
     if (!existing) throw new Error('missing');
     return { ...existing, value: input.value };
   });
+  vi.mocked(themeTools.listThemeAssets).mockResolvedValue([
+    { path: 'assets/app.js', name: 'app.js', kind: 'js', sizeBytes: 2048 },
+    { path: 'assets/logo.png', name: 'logo.png', kind: 'image', sizeBytes: 4096 },
+  ]);
+  vi.mocked(themeTools.listThemeVersions).mockResolvedValue([
+    {
+      id: 'ver-base',
+      projectId: 'p1',
+      label: 'Base',
+      createdAt: '2026-12-21T00:00:00Z',
+      pagesCount: 2,
+      sectionsCount: 2,
+      tokensCount: 2,
+    },
+  ]);
+  vi.mocked(themeTools.createThemeVersion).mockResolvedValue({
+    id: 'ver-new',
+    projectId: 'p1',
+    label: 'Antes de cambios',
+    createdAt: '2026-12-21T01:00:00Z',
+    pagesCount: 2,
+    sectionsCount: 2,
+    tokensCount: 2,
+  });
+  vi.mocked(themeTools.restoreThemeVersion).mockResolvedValue(themeModel);
+  vi.mocked(themeTools.validateThemeForPublish).mockResolvedValue({
+    projectId: 'p1',
+    ready: true,
+    checks: [
+      { id: 'theme_structure', label: 'Estructura del tema válida', passed: true, detail: null },
+      { id: 'design_tokens', label: 'Tokens de diseño definidos', passed: true, detail: '2 tokens.' },
+    ],
+  });
+  vi.mocked(themeTools.exportThemeZip).mockResolvedValue({
+    projectId: 'p1',
+    outputPath: '/exports/dawn-local-export.zip',
+    filesAdded: 12,
+    sectionsUpdated: 2,
+    valid: true,
+    warnings: [],
+  });
 });
 
 describe('Fundación del editor', () => {
@@ -365,6 +416,37 @@ describe('Fundación del editor', () => {
     await user.click(screen.getByRole('button', { name: 'Exportar tema' }));
     await waitFor(() => expect(tiendanube.exportTiendanubeTheme).toHaveBeenCalledWith('tn1', '/exports'));
     expect(await screen.findByText('/exports/ipanema-local-export')).toBeVisible();
+  });
+
+  it('gestiona versiones, valida publicación y exporta ZIP', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+    await screen.findByRole('button', { name: 'Guardar sección' });
+
+    expect(await screen.findByText('app.js')).toBeVisible();
+    expect(screen.getByText('Base')).toBeVisible();
+    expect(themeTools.listThemeAssets).toHaveBeenCalledWith('p1');
+
+    await user.type(screen.getByLabelText('Nombre de la versión'), 'Antes de cambios');
+    await user.click(screen.getByRole('button', { name: 'Guardar versión' }));
+    await waitFor(() => expect(themeTools.createThemeVersion).toHaveBeenCalledWith('p1', 'Antes de cambios'));
+    expect(await screen.findByText('Versión guardada.')).toBeVisible();
+    expect(screen.getByText('Antes de cambios')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Restaurar Base' }));
+    await waitFor(() => expect(themeTools.restoreThemeVersion).toHaveBeenCalledWith('ver-base'));
+    expect(await screen.findByText('Versión restaurada.')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Validar publicación' }));
+    await waitFor(() => expect(themeTools.validateThemeForPublish).toHaveBeenCalledWith('p1'));
+    expect(await screen.findByText('Listo para publicar')).toBeVisible();
+    expect(screen.getByText(/Estructura del tema válida/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Exportar ZIP' }));
+    await waitFor(() => expect(themeTools.exportThemeZip).toHaveBeenCalledWith('p1', '/exports'));
+    expect(await screen.findByText('/exports/dawn-local-export.zip')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  Archive,
   ArrowLeft,
   ChevronRight,
   Download,
   FileCode2,
+  Files,
   FolderOpen,
+  History,
   Layers,
   Monitor,
   Palette,
   Save,
+  ShieldCheck,
   Smartphone,
   Store,
   TriangleAlert,
@@ -18,8 +22,21 @@ import { exportShopifyTheme, inspectShopifyTheme } from '../../lib/shopify-ipc';
 import { parseCommandError, pickExportDirectory } from '../../lib/tauri';
 import { exportTiendanubeTheme, inspectTiendanubeTheme } from '../../lib/tiendanube-ipc';
 import { loadThemeModel, updateDesignToken, updateThemeSection } from '../../lib/theme-model-ipc';
+import {
+  createThemeVersion,
+  exportThemeZip,
+  listThemeAssets,
+  listThemeVersions,
+  restoreThemeVersion,
+  validateThemeForPublish,
+} from '../../lib/theme-tools-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
+import type {
+  PublishReadinessDto,
+  ThemeAssetDto,
+  ThemeVersionSummaryDto,
+} from '../../types/theme-tools';
 
 interface EditorWorkspaceProps {
   project: ProjectDto;
@@ -186,19 +203,59 @@ function buildPreviewHtml(project: ProjectDto, selectedSectionId: string): strin
 </html>`;
 }
 
+interface PreviewSectionDraft {
+  enabled: boolean;
+  heading: string;
+  subheading: string;
+  buttonLabel: string;
+  backgroundColor: string;
+  textColor: string;
+}
+
+interface PreviewOverrides {
+  sectionId?: string | null;
+  section?: PreviewSectionDraft;
+  tokens?: Record<string, string>;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function buildModelPreviewHtml(
   project: ProjectDto,
   model: ThemeModelDto,
-  selectedSectionId: string
+  selectedSectionId: string,
+  overrides?: PreviewOverrides
 ): string {
   const values: Record<string, string> = { ...fallbackTokens };
-  for (const token of model.tokens) values[token.name] = token.value;
+  for (const token of model.tokens) {
+    values[token.name] = overrides?.tokens?.[token.id] ?? token.value;
+  }
   const primary = values.Primario || '#15803d';
   const surface = values.Superficie || '#ffffff';
   const text = values.Texto || '#0f172a';
   const accent = values.Acento || '#f59e0b';
   const radius = values.Radio || '16px';
-  const visible = model.sections.filter((section) => section.enabled);
+  const effectiveSections = model.sections.map((section) => {
+    if (overrides?.sectionId === section.id && overrides.section) {
+      return {
+        ...section,
+        enabled: overrides.section.enabled,
+        settings: {
+          heading: overrides.section.heading || null,
+          subheading: overrides.section.subheading || null,
+          buttonLabel: overrides.section.buttonLabel || null,
+          backgroundColor: overrides.section.backgroundColor || null,
+          textColor: overrides.section.textColor || null,
+        },
+      };
+    }
+    return section;
+  });
+  const visible = effectiveSections.filter((section) => section.enabled);
   const sectionsHtml = visible.length === 0
     ? '<div class="empty">Todas las secciones están ocultas.</div>'
     : visible.map((section) => {
@@ -301,6 +358,14 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState<ExportView | null>(null);
+  const [assets, setAssets] = useState<ThemeAssetDto[]>([]);
+  const [versions, setVersions] = useState<ThemeVersionSummaryDto[]>([]);
+  const [versionLabel, setVersionLabel] = useState('');
+  const [savingVersion, setSavingVersion] = useState(false);
+  const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
+  const [publishReadiness, setPublishReadiness] = useState<PublishReadinessDto | null>(null);
+  const [validatingPublish, setValidatingPublish] = useState(false);
+  const [exportingZip, setExportingZip] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -374,6 +439,25 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
     };
   }, [project.id]);
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listThemeAssets(project.id), listThemeVersions(project.id)])
+      .then(([assetList, versionList]) => {
+        if (cancelled) return;
+        setAssets(assetList);
+        setVersions(versionList);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAssets([]);
+          setVersions([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id]);
+
   const modelSections = model ? sectionsFromModel(model) : [];
   const inspectionSections = inspection ? inspection.sections : [];
   const sections = modelSections.length > 0
@@ -398,10 +482,23 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
 
   const previewHtml = useMemo(() => {
     if (model && model.sections.length > 0) {
-      return buildModelPreviewHtml(project, model, selected.id);
+      return buildModelPreviewHtml(project, model, selected.id, {
+        sectionId: selectedModel?.id ?? null,
+        section: sectionDraft
+          ? {
+              enabled: sectionDraft.enabled,
+              heading: sectionDraft.heading,
+              subheading: sectionDraft.subheading,
+              buttonLabel: sectionDraft.buttonLabel,
+              backgroundColor: sectionDraft.backgroundColor,
+              textColor: sectionDraft.textColor,
+            }
+          : undefined,
+        tokens: tokenDrafts,
+      });
     }
     return buildPreviewHtml(project, selected.id);
-  }, [project, model, selected.id]);
+  }, [project, model, selected.id, selectedModel?.id, sectionDraft, tokenDrafts]);
 
   const warnings = inspection?.warnings ?? [];
 
@@ -497,6 +594,81 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
     }
   }
 
+  async function handleExportZip() {
+    setModelError(null);
+    setActionNotice(null);
+    setExportResult(null);
+    try {
+      const destination = await pickExportDirectory();
+      if (!destination) return;
+      setExportingZip(true);
+      const result = await exportThemeZip(project.id, destination);
+      setExportResult({
+        outputPath: result.outputPath,
+        filesCopied: result.filesAdded,
+        sectionsUpdated: result.sectionsUpdated,
+        tokensCssPath: null,
+        warnings: result.warnings,
+      });
+      setActionNotice(`ZIP exportado en ${result.outputPath}`);
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setExportingZip(false);
+    }
+  }
+
+  async function handleCreateVersion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!versionLabel.trim()) {
+      setModelError('El nombre de la versión es obligatorio.');
+      return;
+    }
+    setSavingVersion(true);
+    setModelError(null);
+    setActionNotice(null);
+    try {
+      const created = await createThemeVersion(project.id, versionLabel.trim());
+      setVersions((current) => [created, ...current]);
+      setVersionLabel('');
+      setActionNotice('Versión guardada.');
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setSavingVersion(false);
+    }
+  }
+
+  async function handleRestoreVersion(versionId: string) {
+    setRestoringVersionId(versionId);
+    setModelError(null);
+    setActionNotice(null);
+    try {
+      const restored = await restoreThemeVersion(versionId);
+      setModel(restored);
+      setTokenDrafts(Object.fromEntries(restored.tokens.map((token) => [token.id, token.value])));
+      setPublishReadiness(null);
+      setActionNotice('Versión restaurada.');
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setRestoringVersionId(null);
+    }
+  }
+
+  async function handleValidatePublish() {
+    setValidatingPublish(true);
+    setModelError(null);
+    try {
+      const readiness = await validateThemeForPublish(project.id);
+      setPublishReadiness(readiness);
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setValidatingPublish(false);
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
@@ -553,6 +725,15 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           >
             <Download className="h-3.5 w-3.5" />
             {exporting ? 'Exportando...' : 'Exportar tema'}
+          </button>
+          <button
+            type="button"
+            disabled={exportingZip || modelLoading}
+            onClick={() => void handleExportZip()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Archive className="h-3.5 w-3.5" />
+            {exportingZip ? 'Comprimiendo...' : 'Exportar ZIP'}
           </button>
           <button
             type="button"
@@ -812,6 +993,105 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 </button>
               </form>
             )}
+
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Publicación
+              </div>
+              <button
+                type="button"
+                disabled={validatingPublish}
+                onClick={() => void handleValidatePublish()}
+                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {validatingPublish ? 'Validando...' : 'Validar publicación'}
+              </button>
+              {publishReadiness && (
+                <div role="status" className="space-y-1 rounded-lg bg-slate-50 p-2 text-xs">
+                  <p className={publishReadiness.ready ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-800'}>
+                    {publishReadiness.ready ? 'Listo para publicar' : 'Requiere ajustes'}
+                  </p>
+                  <ul className="space-y-1">
+                    {publishReadiness.checks.map((item) => (
+                      <li key={item.id} className={item.passed ? 'text-slate-700' : 'text-red-700'}>
+                        {item.passed ? '✓' : '✗'} {item.label}
+                        {item.detail ? <span className="block text-[11px] text-slate-500">{item.detail}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <History className="h-3.5 w-3.5" />
+                Versiones
+              </div>
+              <form onSubmit={handleCreateVersion} className="flex gap-2">
+                <input
+                  aria-label="Nombre de la versión"
+                  value={versionLabel}
+                  onChange={(event) => setVersionLabel(event.target.value)}
+                  placeholder="Ej. Antes de cambiar hero"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={savingVersion}
+                  className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {savingVersion ? 'Guardando...' : 'Guardar versión'}
+                </button>
+              </form>
+              {versions.length === 0 ? (
+                <p className="text-xs text-slate-500">Sin versiones guardadas.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {versions.map((version) => (
+                    <li key={version.id} className="rounded-lg border border-slate-200 p-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900">{version.label}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {new Date(version.createdAt).toLocaleString('es-MX')} · {version.sectionsCount} secciones · {version.tokensCount} tokens
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Restaurar ${version.label}`}
+                          disabled={restoringVersionId === version.id}
+                          onClick={() => void handleRestoreVersion(version.id)}
+                          className="shrink-0 rounded border border-slate-300 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          {restoringVersionId === version.id ? '...' : 'Restaurar'}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <Files className="h-3.5 w-3.5" />
+                Assets ({assets.length})
+              </div>
+              {assets.length === 0 ? (
+                <p className="text-xs text-slate-500">Sin assets locales detectados.</p>
+              ) : (
+                <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
+                  {assets.map((asset) => (
+                    <li key={asset.path} title={asset.path} className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2 py-1">
+                      <span className="truncate font-mono text-[11px] text-slate-700">{asset.name}</span>
+                      <span className="shrink-0 text-[10px] text-slate-500">{asset.kind} · {formatBytes(asset.sizeBytes)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
 
             {inspection && (
               <div className="rounded-xl border border-slate-200 p-3">
