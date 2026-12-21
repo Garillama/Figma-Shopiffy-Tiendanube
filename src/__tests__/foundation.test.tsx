@@ -8,6 +8,7 @@ import * as shopifyPreview from '../lib/shopify-preview-ipc';
 import * as tauri from '../lib/tauri';
 import * as themeModelIpc from '../lib/theme-model-ipc';
 import * as themeTools from '../lib/theme-tools-ipc';
+import * as themeWriteback from '../lib/theme-writeback-ipc';
 import * as tiendanube from '../lib/tiendanube-ipc';
 import type { ProjectDto } from '../types/project';
 import type { ShopifyThemeInspectionDto } from '../types/shopify';
@@ -53,6 +54,10 @@ vi.mock('../lib/theme-tools-ipc', () => ({
   restoreThemeVersion: vi.fn(),
   validateThemeForPublish: vi.fn(),
   exportThemeZip: vi.fn(),
+}));
+
+vi.mock('../lib/theme-writeback-ipc', () => ({
+  applyThemeModelToSource: vi.fn(),
 }));
 
 const project: ProjectDto = {
@@ -325,6 +330,16 @@ beforeEach(() => {
     url: null,
     message: 'Vista previa detenida.',
   });
+  vi.mocked(themeWriteback.applyThemeModelToSource).mockResolvedValue({
+    projectId: 'p1',
+    templatePath: 'templates/index.json',
+    sectionsUpdated: 1,
+    templateInstancesUpdated: 1,
+    settingsUpdated: 3,
+    tokensCssWritten: true,
+    manifestWritten: true,
+    filesChanged: ['sections/hero.liquid', 'templates/index.json', 'assets/theme-studio-tokens.css'],
+  });
 });
 
 describe('Fundación del editor', () => {
@@ -413,6 +428,10 @@ describe('Fundación del editor', () => {
       },
     }));
     expect(await screen.findByText('Sección guardada.')).toBeVisible();
+    expect(themeWriteback.applyThemeModelToSource).toHaveBeenCalledWith({
+      projectId: 'p1',
+      templateId: 'index',
+    });
 
     const tokenInput = screen.getByLabelText('Valor de Primario');
     await user.clear(tokenInput);
@@ -508,6 +527,24 @@ describe('Fundación del editor', () => {
     const frame = await screen.findByTitle('Tienda Shopify real');
     expect(frame).toHaveAttribute('src', 'http://127.0.0.1:9292');
     expect(screen.getByText('Shopify CLI · en vivo')).toBeVisible();
+  });
+
+  it('aplica el modelo al tema actual desde el botón Aplicar al tema', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+    await screen.findByRole('button', { name: 'Guardar sección' });
+
+    await user.click(screen.getByRole('button', { name: 'Aplicar al tema' }));
+    await waitFor(() => expect(themeWriteback.applyThemeModelToSource).toHaveBeenCalledWith({
+      projectId: 'p1',
+      templateId: 'index',
+    }));
+    expect(await screen.findByText('Cambios aplicados al tema')).toBeVisible();
+    expect(screen.getAllByText('templates/index.json').length).toBeGreaterThan(0);
+    expect(screen.getByText(/1 secciones · 1 instancias · 3 ajustes/)).toBeVisible();
+    expect(screen.getByText('Cambios aplicados al tema.')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

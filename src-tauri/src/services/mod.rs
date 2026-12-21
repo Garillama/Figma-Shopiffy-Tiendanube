@@ -8,6 +8,7 @@ pub mod theme_assets;
 pub mod theme_model;
 pub mod theme_publish;
 pub mod theme_versions;
+pub mod theme_writeback;
 pub mod theme_zip_export;
 pub mod tiendanube_export;
 pub mod tiendanube_theme;

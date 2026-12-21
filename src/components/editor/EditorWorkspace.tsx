@@ -28,6 +28,9 @@ import { parseCommandError, pickExportDirectory } from '../../lib/tauri';
 import { exportTiendanubeTheme, inspectTiendanubeTheme } from '../../lib/tiendanube-ipc';
 import { loadThemeModel, updateDesignToken, updateThemeSection } from '../../lib/theme-model-ipc';
 import {
+  applyThemeModelToSource,
+} from '../../lib/theme-writeback-ipc';
+import {
   createThemeVersion,
   exportThemeZip,
   listThemeAssets,
@@ -38,6 +41,7 @@ import {
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
 import type { StorefrontPreviewStateDto } from '../../types/shopify-preview';
+import type { ApplyThemeModelResultDto } from '../../types/theme-writeback';
 import type {
   PublishReadinessDto,
   ThemeAssetDto,
@@ -390,6 +394,8 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
   const [publishReadiness, setPublishReadiness] = useState<PublishReadinessDto | null>(null);
   const [validatingPublish, setValidatingPublish] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applyResult, setApplyResult] = useState<ApplyThemeModelResultDto | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -613,6 +619,30 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
 
   const warnings = inspection?.warnings ?? [];
 
+  async function applyCurrentModelToTheme(): Promise<ApplyThemeModelResultDto> {
+    const result = await applyThemeModelToSource({
+      projectId: project.id,
+      templateId: activeTemplate?.id ?? null,
+    });
+    setApplyResult(result);
+    setPreviewFrameKey((key) => key + 1);
+    return result;
+  }
+
+  async function handleApplyToTheme() {
+    setApplying(true);
+    setModelError(null);
+    setActionNotice(null);
+    try {
+      await applyCurrentModelToTheme();
+      setActionNotice('Cambios aplicados al tema.');
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setApplying(false);
+    }
+  }
+
   async function handleSaveSection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedModel || !sectionDraft) return;
@@ -642,6 +672,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
             }
           : current
       );
+      try {
+        await applyCurrentModelToTheme();
+      } catch (applyError) {
+        setModelError(parseCommandError(applyError).message);
+      }
       setActionNotice('Sección guardada.');
     } catch (error) {
       setModelError(parseCommandError(error).message);
@@ -671,6 +706,11 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
           ? { ...current, tokens: current.tokens.map((token) => byId.get(token.id) ?? token) }
           : current
       );
+      try {
+        await applyCurrentModelToTheme();
+      } catch (applyError) {
+        setModelError(parseCommandError(applyError).message);
+      }
       setActionNotice('Tokens guardados.');
     } catch (error) {
       setModelError(parseCommandError(error).message);
@@ -863,6 +903,15 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <Smartphone className="h-4 w-4" />
             </button>
           </div>
+          <button
+            type="button"
+            disabled={applying || modelLoading}
+            onClick={() => void handleApplyToTheme()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {applying ? 'Aplicando...' : 'Aplicar al tema'}
+          </button>
           <button
             type="button"
             disabled={exporting || modelLoading}
@@ -1235,6 +1284,9 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                     />
                   </label>
                 </div>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Los campos vacíos no sobrescriben el tema. Al guardar, los cambios se aplican a la plantilla activa.
+                </p>
                 <button
                   type="submit"
                   disabled={savingSection}
@@ -1407,6 +1459,23 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
                 </ul>
               )}
             </div>
+
+            {applyResult && (
+              <div role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                <p className="font-semibold">Cambios aplicados al tema</p>
+                {applyResult.templatePath && (
+                  <p className="mt-1 break-all font-mono">{applyResult.templatePath}</p>
+                )}
+                <p className="mt-1">
+                  {applyResult.sectionsUpdated} secciones · {applyResult.templateInstancesUpdated} instancias · {applyResult.settingsUpdated} ajustes
+                </p>
+                {applyResult.filesChanged.length > 0 && (
+                  <ul className="mt-2 max-h-32 space-y-0.5 overflow-y-auto font-mono text-[10px]">
+                    {applyResult.filesChanged.map((file) => <li key={file}>{file}</li>)}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {inspection && (
               <div className="rounded-xl border border-slate-200 p-3">

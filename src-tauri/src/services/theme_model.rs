@@ -117,13 +117,7 @@ fn seed_from_shopify(db: &AppDatabase, project_id: &str) -> Result<(), AppError>
             )?;
         }
         for (index, section) in inspection.sections.iter().enumerate() {
-            let settings = ThemeSectionSettings {
-                heading: Some(section.name.clone()),
-                subheading: None,
-                button_label: None,
-                background_color: Some("#ffffff".to_string()),
-                text_color: Some("#0f172a".to_string()),
-            };
+            let settings = ThemeSectionSettings::default();
             let settings_json = serde_json::to_string(&settings)
                 .map_err(|_| AppError::validation("No se pudo serializar la sección."))?;
             theme_model_repo::insert_section(
@@ -162,13 +156,7 @@ fn seed_from_tiendanube(db: &AppDatabase, project_id: &str) -> Result<(), AppErr
             )?;
         }
         for (index, section) in inspection.sections.iter().enumerate() {
-            let settings = ThemeSectionSettings {
-                heading: Some(section.name.clone()),
-                subheading: None,
-                button_label: None,
-                background_color: Some("#ffffff".to_string()),
-                text_color: Some("#0f172a".to_string()),
-            };
+            let settings = ThemeSectionSettings::default();
             let settings_json = serde_json::to_string(&settings)
                 .map_err(|_| AppError::validation("No se pudo serializar la sección."))?;
             theme_model_repo::insert_section(
@@ -215,27 +203,42 @@ fn repair_shopify_sections(db: &AppDatabase, project_id: &str) -> Result<(), App
         } else {
             section.name.clone()
         };
-        let heading_raw = settings.heading.clone();
-        let auto_heading = heading_raw
+        let auto_heading = settings
+            .heading
             .as_deref()
             .map(|h| {
                 h.starts_with("t:")
                     || h == section.section_key
                     || h == inspected.path
                     || h == raw_name
+                    || h == inspected.name
             })
             .unwrap_or(false);
-        if auto_heading && settings.heading.as_deref() != Some(new_name.as_str()) {
-            settings.heading = Some(new_name.clone());
+        let old_subheading = settings.subheading.is_none()
+            || settings.subheading.as_deref() == Some(inspected.path.as_str());
+        let old_button = settings.button_label.is_none()
+            || settings.button_label.as_deref() == Some("Comprar ahora");
+        let looks_like_old_seed = auto_heading
+            && old_subheading
+            && old_button
+            && settings.background_color.as_deref() == Some("#ffffff")
+            && settings.text_color.as_deref() == Some("#0f172a");
+        if looks_like_old_seed {
+            settings = ThemeSectionSettings::default();
             changed = true;
-        }
-        if settings.subheading.as_deref() == Some(inspected.path.as_str()) {
-            settings.subheading = None;
-            changed = true;
-        }
-        if settings.button_label.as_deref() == Some("Comprar ahora") {
-            settings.button_label = None;
-            changed = true;
+        } else {
+            if auto_heading && settings.heading.as_deref() != Some(new_name.as_str()) {
+                settings.heading = Some(new_name.clone());
+                changed = true;
+            }
+            if settings.subheading.as_deref() == Some(inspected.path.as_str()) {
+                settings.subheading = None;
+                changed = true;
+            }
+            if settings.button_label.as_deref() == Some("Comprar ahora") {
+                settings.button_label = None;
+                changed = true;
+            }
         }
         if changed {
             let settings_json = serde_json::to_string(&settings)
@@ -415,7 +418,7 @@ mod tests {
         assert_eq!(model.sections.len(), 1);
         let section = &model.sections[0];
         assert_eq!(section.name, "Hero Banner");
-        assert_eq!(section.settings.heading.as_deref(), Some("Hero Banner"));
+        assert_eq!(section.settings.heading, None);
         assert_eq!(model.tokens.len(), 5);
 
         let updated = update_theme_section(
@@ -515,7 +518,7 @@ mod tests {
             .find(|s| s.section_key == "translated")
             .unwrap();
         assert_eq!(fixed.name, "Traducida");
-        assert_eq!(fixed.settings.heading.as_deref(), Some("Traducida"));
+        assert_eq!(fixed.settings.heading, None);
         assert_eq!(fixed.settings.subheading, None);
         assert_eq!(fixed.settings.button_label, None);
     }

@@ -43,6 +43,7 @@ pub fn run() {
             commands::shopify_preview::get_storefront_preview_state,
             commands::shopify_preview::start_storefront_preview,
             commands::shopify_preview::stop_storefront_preview,
+            commands::theme_writeback::apply_theme_model_to_source,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Theme Studio");
