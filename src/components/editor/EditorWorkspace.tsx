@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
+  Download,
   FileCode2,
   FolderOpen,
   Layers,
@@ -13,11 +14,11 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 
-import { inspectShopifyTheme } from '../../lib/shopify-ipc';
-import { parseCommandError } from '../../lib/tauri';
+import { exportShopifyTheme, inspectShopifyTheme } from '../../lib/shopify-ipc';
+import { parseCommandError, pickExportDirectory } from '../../lib/tauri';
 import { loadThemeModel, updateDesignToken, updateThemeSection } from '../../lib/theme-model-ipc';
 import { PLATFORM_LABELS, type ProjectDto } from '../../types/project';
-import type { ShopifyThemeInspectionDto } from '../../types/shopify';
+import type { ShopifyThemeExportDto, ShopifyThemeInspectionDto } from '../../types/shopify';
 import type { ThemeModelDto, ThemeSectionDto } from '../../types/theme-model';
 
 interface EditorWorkspaceProps {
@@ -267,6 +268,8 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
   const [savingSection, setSavingSection] = useState(false);
   const [savingTokens, setSavingTokens] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportResult, setExportResult] = useState<ShopifyThemeExportDto | null>(null);
 
   useEffect(() => {
     if (project.platform !== 'shopify') {
@@ -416,6 +419,24 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
     }
   }
 
+  async function handleExportTheme() {
+    setModelError(null);
+    setActionNotice(null);
+    setExportResult(null);
+    try {
+      const destination = await pickExportDirectory();
+      if (!destination) return;
+      setExporting(true);
+      const result = await exportShopifyTheme(project.id, destination);
+      setExportResult(result);
+      setActionNotice(`Tema exportado en ${result.outputPath}`);
+    } catch (error) {
+      setModelError(parseCommandError(error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
@@ -464,6 +485,17 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <Smartphone className="h-4 w-4" />
             </button>
           </div>
+          {project.platform === 'shopify' && (
+            <button
+              type="button"
+              disabled={exporting || modelLoading}
+              onClick={() => void handleExportTheme()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting ? 'Exportando...' : 'Exportar tema'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void onOpenFolder(project.id)}
@@ -675,6 +707,26 @@ export function EditorWorkspace({ project, onBack, onOpenFolder }: EditorWorkspa
               <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-700">
                 {actionNotice}
               </p>
+            )}
+
+            {exportResult && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                <p className="font-semibold">Tema exportado</p>
+                <p className="mt-1 font-mono break-all">{exportResult.outputPath}</p>
+                <p className="mt-1">
+                  {exportResult.filesCopied} archivos · {exportResult.sectionsUpdated} secciones actualizadas
+                </p>
+                {exportResult.tokensCssPath && (
+                  <p className="mt-1 font-mono break-all">Tokens: {exportResult.tokensCssPath}</p>
+                )}
+                {exportResult.warnings.length > 0 && (
+                  <ul className="mt-1 list-inside list-disc text-amber-900">
+                    {exportResult.warnings.map((warning, index) => (
+                      <li key={`${warning}-${index}`}>{warning}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
 
             {model && model.tokens.length > 0 && (

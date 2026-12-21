@@ -18,10 +18,12 @@ vi.mock('../lib/tauri', async () => ({
   deleteProject: vi.fn(),
   openProjectFolder: vi.fn(),
   pickThemeDirectory: vi.fn(),
+  pickExportDirectory: vi.fn(),
 }));
 
 vi.mock('../lib/shopify-ipc', () => ({
   inspectShopifyTheme: vi.fn(),
+  exportShopifyTheme: vi.fn(),
 }));
 
 vi.mock('../lib/theme-model-ipc', () => ({
@@ -130,7 +132,18 @@ beforeEach(() => {
   vi.mocked(tauri.deleteProject).mockResolvedValue(undefined);
   vi.mocked(tauri.openProjectFolder).mockResolvedValue(undefined);
   vi.mocked(tauri.pickThemeDirectory).mockResolvedValue('/temas/dawn');
+  vi.mocked(tauri.pickExportDirectory).mockResolvedValue('/exports');
   vi.mocked(shopify.inspectShopifyTheme).mockResolvedValue(inspection);
+  vi.mocked(shopify.exportShopifyTheme).mockResolvedValue({
+    projectId: 'p1',
+    outputPath: '/exports/dawn-local-export',
+    filesCopied: 12,
+    sectionsUpdated: 2,
+    tokensCssPath: '/exports/dawn-local-export/assets/theme-studio-tokens.css',
+    manifestPath: '/exports/dawn-local-export/config/theme_studio.json',
+    valid: true,
+    warnings: [],
+  });
   vi.mocked(themeModelIpc.loadThemeModel).mockResolvedValue(themeModel);
   vi.mocked(themeModelIpc.updateThemeSection).mockImplementation(async (input) => {
     const existing = themeModel.sections.find((section) => section.id === input.id);
@@ -237,6 +250,20 @@ describe('Fundación del editor', () => {
       value: '#111111',
     }));
     expect(await screen.findByText('Tokens guardados.')).toBeVisible();
+  });
+
+  it('exporta el tema Shopify al destino seleccionado', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('Dawn local');
+    await user.click(screen.getByRole('button', { name: 'Abrir editor' }));
+    await screen.findByRole('button', { name: 'Guardar sección' });
+
+    await user.click(screen.getByRole('button', { name: 'Exportar tema' }));
+    await waitFor(() => expect(shopify.exportShopifyTheme).toHaveBeenCalledWith('p1', '/exports'));
+    expect(await screen.findByText('Tema exportado')).toBeVisible();
+    expect(screen.getByText('/exports/dawn-local-export')).toBeVisible();
+    expect(screen.getByText('12 archivos · 2 secciones actualizadas')).toBeVisible();
   });
 
   it('muestra advertencias y vista de ejemplo cuando el tema Shopify no es válido', async () => {

@@ -37,13 +37,14 @@ Ningún módulo se construye fuera del flujo Spec-Driven Development (Spec-Kit: 
 ## Hoja de Ruta Incremental
 
 1. **`001-foundation-editor`:** App Tauri v2 base, SQLite de proyectos, shell del editor visual y gestión local de proyectos (enfocado a Shopify).
-2. **`002-shopify-adapter`:** Import/export de temas Shopify, lectura de estructura (layout, templates, sections, snippets, assets, config), secciones y validación con `shopify theme check`.
+2. **`002-shopify-adapter`:** Inspección de temas Shopify locales: estructura (layout, templates, sections, snippets, assets, config), schemas de secciones y validaciones.
 3. **`003-theme-model-preview`:** Modelo común de secciones/bloques/tokens, preview con iframe y edición visual persistente.
-4. **`004-tiendanube-adapter`:** Adaptador Tiendanube sobre el modelo común.
-5. **`005-assets-preview-publish`:** Gestión de assets, versiones, ZIP, publicación controlada y validaciones finales.
+4. **`004-shopify-export`:** Exportación real de una copia del tema Shopify aplicando el modelo editado, tokens CSS y manifiesto, sin tocar la fuente.
+5. **`005-tiendanube-adapter`:** Adaptador Tiendanube sobre el modelo común.
+6. **`006-assets-preview-publish`:** Gestión de assets, versiones, publicación controlada y validaciones finales.
 
 ## Governance
 
 Esta Constitución tiene precedencia sobre decisiones ad-hoc. Toda fase requiere documentos revisados antes de implementar. Los cambios de gobernanza o stack deben actualizar este archivo con versionado semántico y justificación.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.1.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21

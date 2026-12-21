@@ -19,6 +19,15 @@ export async function pickThemeDirectory(defaultPath?: string): Promise<string |
   return typeof selected === 'string' ? selected : null;
 }
 
+export async function pickExportDirectory(): Promise<string | null> {
+  const selected = await open({
+    directory: true,
+    multiple: false,
+    title: 'Seleccionar carpeta de destino para exportar el tema',
+  });
+  return typeof selected === 'string' ? selected : null;
+}
+
 export function listProjects(filter?: ListProjectsFilter): Promise<ProjectDto[]> {
   return invoke<ProjectDto[]>('list_projects', { filter });
 }

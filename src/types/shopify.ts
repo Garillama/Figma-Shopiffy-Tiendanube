@@ -28,3 +28,14 @@ export interface ShopifyThemeInspectionDto {
   assetsCount: number;
   warnings: string[];
 }
+
+export interface ShopifyThemeExportDto {
+  projectId: string;
+  outputPath: string;
+  filesCopied: number;
+  sectionsUpdated: number;
+  tokensCssPath: string | null;
+  manifestPath: string | null;
+  valid: boolean;
+  warnings: string[];
+}

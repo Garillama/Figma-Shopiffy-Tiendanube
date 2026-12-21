@@ -26,6 +26,7 @@ pub fn run() {
             commands::projects::delete_project,
             commands::projects::open_project_folder,
             commands::shopify::inspect_shopify_theme,
+            commands::shopify::export_shopify_theme,
             commands::theme_model::load_theme_model,
             commands::theme_model::update_theme_section,
             commands::theme_model::update_design_token,
